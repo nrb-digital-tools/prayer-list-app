@@ -9,3 +9,6 @@ dev-dist/
 # Personal notes (contain local paths)
 status.md
 CLAUDE.md
+
+# Browser tests (kept on this PC, not on GitHub)
+e2e-tests/
