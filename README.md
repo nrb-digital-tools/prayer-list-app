@@ -7,7 +7,7 @@ It works offline. Your data stays on your phone.
 **Open the app:** https://nrb-digital-tools.github.io/prayer-list-app/
 
 ## How the daily list works
-Today has a **time target** (default 30 minutes a day). Cards keep coming until you reach it.
+The Pray screen has a **time target** (default 30 minutes a day). Cards keep coming until you reach it.
 
 The order of the cards:
 1. **Guaranteed daily** points.
@@ -36,7 +36,7 @@ You can change the target, wild cards, and hard limit in Settings.
 - **Theme.** Light, Dark, or Match phone (Settings > Appearance).
 - **Guaranteed daily.** Mark a point "Guaranteed daily". It shows first, once every day, outside the rotation.
 - **Keep praying.** When the session is done, tap "Keep praying" to get one more point at a time.
-- **Stats and streak.** Minutes per day, week, and month, and a daily streak. Minutes count while a card is open (up to 15 min per card).
+- **Stats and streak.** Minutes per day, week, and month, and a daily streak. Open Stats from Settings, or tap the 🔥 streak on the Pray screen. Minutes come from the Start / Pause timer (up to 30 min per card).
 - **Updates.** Add dated notes to one point, so you do not need a new point each time.
   All updates stay on the card until you remove them. Remove asks: "Answered" (kept, and listed on the Answered tab) or "Delete".
 - **Urgent.** Tap "Urgent" on a card or on the point page. Choose how long: 7 days (default), 3 days, 2 weeks, 1 month,
@@ -61,10 +61,10 @@ It takes about 2 minutes. The repo setting Settings > Pages > Source must be "Gi
 ## Keep your data safe
 - Your data is only on your phone. Deleting the Home Screen icon can erase it.
 - The app reminds you to back up when your last backup is over 7 days old.
-- Tap "Back up now". Choose "Save to Files" (iCloud Drive is a good place).
-- To restore, use "Restore from backup" on the Today screen (when empty) or in Settings.
+- Tap "Back up now". Choose "Save to Files" (iCloud Drive is a good place). The file is always `prayer-backup.json`, so choose "Replace" to keep only the newest backup.
+- To restore, use "Restore from backup" on the Pray screen (when empty) or in Settings.
 
 ## Scripture
-Today shows one verse about prayer each day (`src/lib/verses.ts`). To add a verse, add a line to the list.
+The Pray screen shows one verse about prayer each day (`src/lib/verses.ts`). To add a verse, add a line to the list.
 
 Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.
