@@ -159,6 +159,8 @@ export function Today({ go }: { go: Go }) {
     setUpdates((list) => [u, ...list]);
     setNote("");
     setAdding(false);
+    // The update changed the point (lastUpdateAt). Reload it, so a later save from this card keeps that change.
+    await reloadPoints();
   }
 
   // Updates stay on the card until you remove them: mark answered (kept) or delete (gone).

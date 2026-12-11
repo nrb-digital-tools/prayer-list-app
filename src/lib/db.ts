@@ -115,10 +115,15 @@ export async function listUpdates(pointId: string): Promise<PointUpdate[]> {
   return all.sort((a, b) => b.createdAt - a.createdAt);
 }
 
+// A new update also makes its point due (lastUpdateAt, see lastPrayed in scoring.ts).
 export async function addUpdate(pointId: string, text: string): Promise<PointUpdate> {
   const now = Date.now();
   const u: PointUpdate = { id: newId(), pointId, text, createdAt: now, updatedAt: now };
-  await (await getDB()).put("updates", u);
+  const tx = (await getDB()).transaction(["updates", "points"], "readwrite");
+  await tx.objectStore("updates").put(u);
+  const p = await tx.objectStore("points").get(pointId);
+  if (p) await tx.objectStore("points").put({ ...p, lastUpdateAt: now, updatedAt: now });
+  await tx.done;
   return u;
 }
 

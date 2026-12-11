@@ -5,8 +5,12 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 // When a point was last prayed. A never-prayed point counts as one full cadence ago, so it is due now.
+// A new update (not yet prayed for) also makes the point due: it counts as prayed one cadence before the update.
+// The real date (lastPrayedAt) does not change, so the screens still show when you really prayed.
 export function lastPrayed(p: Point): number {
-  return p.lastPrayedAt ?? p.createdAt - p.cadenceDays * DAY;
+  const real = p.lastPrayedAt ?? p.createdAt - p.cadenceDays * DAY;
+  if (p.lastUpdateAt && p.lastUpdateAt > (p.lastPrayedAt ?? 0)) return Math.min(real, p.lastUpdateAt - p.cadenceDays * DAY);
+  return real;
 }
 
 export function isEligible(p: Point): boolean {

@@ -108,6 +108,20 @@ describe("answered updates", () => {
   });
 });
 
+describe("a new update makes the point due", () => {
+  it("sets lastUpdateAt on the point; editing an update does not", async () => {
+    const p = await createPoint({ title: "Bump me", cadenceDays: 30 });
+    await markPrayed(p.id);
+    const u = await addUpdate(p.id, "News");
+    const after = (await getPoint(p.id))!;
+    expect(after.lastUpdateAt).toBe(u.createdAt);
+    expect(after.lastPrayedAt).toBeLessThanOrEqual(u.createdAt); // the real last-prayed date stays
+    await new Promise((r) => setTimeout(r, 5));
+    await editUpdate(u.id, "News, fixed");
+    expect((await getPoint(p.id))!.lastUpdateAt).toBe(u.createdAt);
+  });
+});
+
 describe("edit an update", () => {
   it("changes the text and keeps the date", async () => {
     const p = await createPoint({ title: "Edit me", cadenceDays: 7 });

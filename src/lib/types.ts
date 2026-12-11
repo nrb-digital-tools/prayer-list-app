@@ -19,6 +19,7 @@ export interface Point {
   urgentUntil?: number; // urgent until this time
   urgentNoEnd?: boolean; // urgent until the user removes it
   answeredAt?: number;
+  lastUpdateAt?: number; // time of the newest update: it makes the point due (see lastPrayed in scoring.ts)
   daily?: boolean; // guaranteed daily: shows every day and is not part of the rotation
   items?: string[]; // optional list: each time the point comes up, the next item shows
   itemIndex?: number; // which item shows next (0-based)

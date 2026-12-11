@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStart, isDue, nextCard, nextDue, rawRatio, score, type Round } from "./scoring";
+import { dayStart, isDue, lastPrayed, nextCard, nextDue, rawRatio, score, type Round } from "./scoring";
 import { addMissingDailies, addNext, cardSeconds, currentIndex, MAX_CARD_SECONDS, newDay, pauseTimer, record, resetCardTime, roundOf, startTimer, targetReached } from "./session";
 import { minutesToday } from "./stats";
 import { DEFAULT_SETTINGS, type Point, type Settings } from "./types";
@@ -60,6 +60,25 @@ describe("never-prayed points", () => {
     const fresh = [1, 2, 3].map((i) => pt({ id: `f${i}`, daysAgo: 0 }));
     const brandNew = pt({ id: "new", createdAt: NOW, lastPrayedAt: undefined });
     expect(nextCard([...fresh, brandNew], S, NOW, R0)).toBe("new");
+  });
+});
+
+describe("a new update makes the point due", () => {
+  it("counts the point as prayed one goal gap before the update", () => {
+    // monthly point prayed a week ago, update added today: due now, as if prayed a month ago
+    const p = pt({ id: "m", cadenceDays: 30, daysAgo: 7, lastUpdateAt: NOW });
+    expect(lastPrayed(p)).toBe(NOW - 30 * DAY);
+    expect(isDue(p, NOW)).toBe(true);
+    expect(rawRatio(p, NOW)).toBeCloseTo(1);
+  });
+  it("does not make an overdue point less overdue", () => {
+    const p = pt({ cadenceDays: 7, daysAgo: 20, lastUpdateAt: NOW });
+    expect(lastPrayed(p)).toBe(NOW - 20 * DAY);
+  });
+  it("stops counting once the point is prayed after the update", () => {
+    const p = pt({ cadenceDays: 30, lastPrayedAt: NOW - 1000, lastUpdateAt: NOW - 2000 });
+    expect(lastPrayed(p)).toBe(NOW - 1000);
+    expect(isDue(p, NOW)).toBe(false);
   });
 });
 
