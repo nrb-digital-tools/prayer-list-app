@@ -210,3 +210,21 @@ describe("fix the minutes of a day (Stats)", () => {
     expect(prayers).toBeGreaterThan(0); // the prayer still counts
   });
 });
+
+describe("follow-up schedule", () => {
+  it("Prayed ends the due follow-up of the point and of its answered updates", async () => {
+    const p = await createPoint({ title: "Praise", cadenceDays: 7 });
+    const u = await addUpdate(p.id, "Job found");
+    await setUpdateAnswered(u.id, 1000);
+    await markAnswered(p.id);
+    await markPrayed(p.id, 5000);
+    expect((await getPoint(p.id))?.followUpDoneAt).toBe(5000);
+    expect((await getPoint(p.id))?.status).toBe("answered");
+    expect((await listUpdates(p.id))[0].followUpDoneAt).toBe(5000);
+  });
+  it("a normal point does not get the field", async () => {
+    const p = await createPoint({ title: "Plain", cadenceDays: 7 });
+    await markPrayed(p.id, 5000);
+    expect((await getPoint(p.id))?.followUpDoneAt).toBeUndefined();
+  });
+});

@@ -6,6 +6,7 @@ import {
   deleteUpdate,
   editUpdate,
   getPoint,
+  getSettings,
   listCategories,
   listUpdates,
   markAnswered,
@@ -16,10 +17,11 @@ import {
 } from "../lib/db";
 import { currentItem } from "../lib/items";
 import { cadenceLabel, dateLabel, lastPrayedLabel } from "../lib/format";
+import { followUpStart, nextFollowUp } from "../lib/scoring";
 import { urgentLabel } from "../lib/urgent";
 import { UrgentControl } from "../components/UrgentControl";
 import { UpdateEntry } from "../components/UpdateEntry";
-import type { Category, Point, PointUpdate } from "../lib/types";
+import { DEFAULT_SETTINGS, type Category, type Point, type PointUpdate, type Settings } from "../lib/types";
 
 const DAY = 86_400_000;
 
@@ -28,6 +30,7 @@ export function PointDetail({ id, back, go, from }: { id: string; back: () => vo
   const [updates, setUpdates] = useState<PointUpdate[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
   const [note, setNote] = useState("");
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
 
   async function load() {
     setPoint(await getPoint(id));
@@ -36,6 +39,7 @@ export function PointDetail({ id, back, go, from }: { id: string; back: () => vo
   useEffect(() => {
     load();
     listCategories().then(setCats);
+    getSettings().then(setSettings);
   }, [id]);
 
   if (!point) return <p class="muted">Loading…</p>;
@@ -43,6 +47,12 @@ export function PointDetail({ id, back, go, from }: { id: string; back: () => vo
   const now = Date.now();
   const urgent = urgentLabel(point, now);
   const cat = cats.find((c) => c.id === point.categoryId);
+  // Follow-up schedule of the point (answered, or seed / gift): the next step, or done.
+  const fuFrom = followUpStart(point);
+  const fuNext = fuFrom !== undefined ? nextFollowUp(fuFrom, point.followUpDoneAt, settings) : undefined;
+  const fuWord = point.status === "answered" ? "praise" : "follow-up";
+  const fuText =
+    fuFrom === undefined ? "" : fuNext === undefined ? ` · ${fuWord} schedule done` : fuNext <= now ? ` · ${fuWord} due now` : ` · next ${fuWord}: ${dateLabel(fuNext)}`;
   const item = currentItem(point);
 
   async function patch(changes: Partial<Point>) {
@@ -96,8 +106,10 @@ export function PointDetail({ id, back, go, from }: { id: string; back: () => vo
           </div>
         )}
         <p class="small muted">
-          {lastPrayedLabel(point.lastPrayedAt)} · {point.daily ? "every day" : `goal: ${cadenceLabel(point.cadenceDays).toLowerCase()}`}
+          {lastPrayedLabel(point.lastPrayedAt)} ·{" "}
+          {point.daily ? "every day" : point.followUpFrom !== undefined ? `follow-up schedule from ${dateLabel(point.followUpFrom)}` : `goal: ${cadenceLabel(point.cadenceDays).toLowerCase()}`}
           {point.answeredAt ? ` · answered ${dateLabel(point.answeredAt)}` : ""}
+          {fuText}
         </p>
         <div class="row wrap">
           {point.status === "active" && (

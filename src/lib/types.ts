@@ -23,6 +23,9 @@ export interface Point {
   daily?: boolean; // guaranteed daily: shows every day and is not part of the rotation
   items?: string[]; // optional list: each time the point comes up, the next item shows
   itemIndex?: number; // which item shows next (0-based)
+  // Follow-up schedule (Settings.followUpMonths after a start date). An answered point starts at answeredAt.
+  followUpFrom?: number; // a seed sown or a gift: start date. Such a point comes up only on the schedule, not in the rotation.
+  followUpDoneAt?: number; // last Prayed on this point while it had a schedule: steps up to this time are done
 }
 
 export interface PointUpdate {
@@ -32,6 +35,7 @@ export interface PointUpdate {
   createdAt: number;
   updatedAt: number;
   answeredAt?: number; // set when marked answered: it leaves the card but is kept
+  followUpDoneAt?: number; // last Prayed on its point after the answer: praise steps up to this time are done
 }
 
 export interface Category {
@@ -64,6 +68,7 @@ export interface Settings {
   maxGapDays: number; // hard ceiling: older points are forced into the session
   ratioCap: number; // limits how large one point's ratio can grow
   theme: Theme;
+  followUpMonths: number[]; // follow-up steps, in months after the start date (answer, seed, or gift)
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -72,4 +77,5 @@ export const DEFAULT_SETTINGS: Settings = {
   maxGapDays: 60,
   ratioCap: 10,
   theme: "system",
+  followUpMonths: [1, 3, 6, 12],
 };

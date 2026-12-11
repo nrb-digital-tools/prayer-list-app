@@ -1,5 +1,5 @@
 import { sameLocalDay } from "./format";
-import type { Point, Settings } from "./types";
+import { DEFAULT_SETTINGS, type Point, type PointUpdate, type Settings } from "./types";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -72,8 +72,66 @@ export function dayStart(points: Point[], s: Settings, now: number): string[] {
 }
 
 // Points that take turns one at a time. Daily and urgent points are not in the rotation.
+// A seed or gift point (followUpFrom) is not either: it comes up only on its follow-up schedule.
 function inRotation(p: Point, now: number): boolean {
-  return !p.daily && isEligible(p) && !isUrgent(p, now);
+  return !p.daily && isEligible(p) && !isUrgent(p, now) && p.followUpFrom === undefined;
+}
+
+// ---- Follow-up schedule: praise after an answer, seeds sown, gifts ----
+
+// The same day of the month, n months later (Jan 31 + 1 month = the last day of February).
+export function addMonths(ms: number, n: number): number {
+  const d = new Date(ms);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return d.getTime();
+}
+
+// Step dates: the start of the day, each number of months after `from`.
+function stepDates(from: number, s: Settings): { months: number; at: number }[] {
+  const months = [...(s.followUpMonths ?? DEFAULT_SETTINGS.followUpMonths)].sort((a, b) => a - b);
+  return months.map((m) => ({ months: m, at: new Date(addMonths(from, m)).setHours(0, 0, 0, 0) }));
+}
+
+// The newest step that has come and was not prayed yet (missed steps do not pile up).
+function dueStep(from: number, doneAt: number | undefined, s: Settings, now: number): number | undefined {
+  const after = Math.max(from, doneAt ?? 0);
+  return stepDates(from, s).filter((d) => d.at <= now && d.at > after).pop()?.months;
+}
+
+// The next step date that is not done yet (it can be today or earlier, if it is due). Undefined after the last step.
+export function nextFollowUp(from: number, doneAt: number | undefined, s: Settings): number | undefined {
+  const after = Math.max(from, doneAt ?? 0);
+  return stepDates(from, s).find((d) => d.at > after)?.at;
+}
+
+// The start of a point's own schedule: the answer date, or the seed or gift start date.
+export function followUpStart(p: Point): number | undefined {
+  if (p.status === "answered") return p.answeredAt;
+  return p.status === "active" ? p.followUpFrom : undefined;
+}
+
+export interface FollowUp {
+  months: number; // which step
+  kind: "answered" | "schedule" | "update";
+  update?: PointUpdate; // for kind "update": the answered update
+}
+
+// Follow-ups due now for this point: its own schedule, and one for each answered update.
+export function followUpsDue(p: Point, answered: PointUpdate[], s: Settings, now: number): FollowUp[] {
+  if (p.status === "archived") return [];
+  const out: FollowUp[] = [];
+  const from = followUpStart(p);
+  const m = from !== undefined ? dueStep(from, p.followUpDoneAt, s, now) : undefined;
+  if (m !== undefined) out.push({ months: m, kind: p.status === "answered" ? "answered" : "schedule" });
+  for (const u of answered) {
+    if (u.pointId !== p.id || !u.answeredAt) continue;
+    const um = dueStep(u.answeredAt, u.followUpDoneAt, s, now);
+    if (um !== undefined) out.push({ months: um, kind: "update", update: u });
+  }
+  return out;
 }
 
 // What has happened in the current round (a round = every non-daily point once).
@@ -84,21 +142,25 @@ export interface Round {
 
 // The next card after the day-start cards. Guaranteed daily points and urgent points are never picked here.
 //   a. Due or overdue points not yet shown in this round, by score (highest first).
+//      A due follow-up (see followUpsDue) also makes a point due here, with score 1 (just due), even if it is
+//      answered or a seed point. `answered` = all answered updates.
 //   b. Points postponed with "Later" in this round that have not come back yet (first postponed first).
 //      Each comes back once per round. A second "Later" waits for the next round.
 //   c. Not-yet-due points not yet shown in this round, by next due date (soonest first).
 // The card just shown is never picked again right away if another card is available
 // (so "Later" never brings the same card straight back).
 // Returns "newRound" when every point has had its turn, and undefined when there are no points at all.
-export function nextCard(points: Point[], s: Settings, now: number, round: Round): string | "newRound" | undefined {
-  const pool = points.filter((p) => inRotation(p, now));
+export function nextCard(points: Point[], s: Settings, now: number, round: Round, answered: PointUpdate[] = []): string | "newRound" | undefined {
+  const praise = new Set(points.filter((p) => !p.daily && !isUrgent(p, now) && followUpsDue(p, answered, s, now).length).map((p) => p.id));
+  const pool = points.filter((p) => inRotation(p, now) || praise.has(p.id));
   if (pool.length === 0) return undefined;
   const shown = new Set(round.shown);
   const fresh = pool.filter((p) => !shown.has(p.id));
 
+  const rank = (p: Point) => (inRotation(p, now) ? Math.max(score(p, now, s), praise.has(p.id) ? 1 : 0) : 1);
   const due = fresh
-    .filter((p) => isDue(p, now))
-    .sort((a, b) => score(b, now, s) - score(a, now, s) || byOldest(a, b));
+    .filter((p) => praise.has(p.id) || (inRotation(p, now) && isDue(p, now)))
+    .sort((a, b) => rank(b) - rank(a) || byOldest(a, b));
   const ids = new Set(pool.map((p) => p.id));
   const timesShown = (id: string) => round.shown.filter((x) => x === id).length;
   const back = round.later.filter((id, i) => ids.has(id) && round.later.indexOf(id) === i && timesShown(id) === 1);

@@ -6,6 +6,7 @@ import { ESV_NOTICE } from "../lib/verses";
 import { importBackup, shareBackup } from "../lib/backup";
 import { streaks } from "../lib/stats";
 import { DEFAULT_SETTINGS, type Category, type Settings, type Theme } from "../lib/types";
+import { parseMonths } from "../lib/format";
 
 export function SettingsPage({ go }: { go: Go }) {
   const [s, setS] = useState<Settings>(DEFAULT_SETTINGS);
@@ -106,6 +107,20 @@ export function SettingsPage({ go }: { go: Go }) {
           Hard limit: always include a point not prayed for this many days
           <input type="number" min={1} value={s.maxGapDays} onChange={(e) => change({ ...s, maxGapDays: Math.round(num((e.target as HTMLInputElement).value, 1, s.maxGapDays)) })} />
           <span class="small muted">Wild cards and the hard limit apply from tomorrow's list.</span>
+        </label>
+        <label>
+          Follow-up steps (months after an answer, or after the start of a seed or gift)
+          <input
+            inputMode="numeric"
+            value={s.followUpMonths.join(", ")}
+            onChange={(e) => {
+              const input = e.target as HTMLInputElement;
+              const months = parseMonths(input.value);
+              if (months) change({ ...s, followUpMonths: months });
+              else input.value = s.followUpMonths.join(", "); // not valid: show the saved steps again
+            }}
+          />
+          <span class="small muted">Whole months, with commas. An answered prayer or update comes up for praise at each step.</span>
         </label>
         <button onClick={() => change({ ...DEFAULT_SETTINGS, theme: s.theme })}>Reset to defaults</button>
       </div>

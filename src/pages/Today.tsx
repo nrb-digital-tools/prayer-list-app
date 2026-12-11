@@ -11,6 +11,7 @@ import {
   addTime,
   listPoints,
   listUpdates,
+  listAnsweredUpdates,
   deleteUpdate,
   editUpdate,
   setUpdateAnswered,
@@ -28,20 +29,32 @@ import { UpdateEntry } from "../components/UpdateEntry";
 import { urgentLabel } from "../lib/urgent";
 import { verseForDay } from "../lib/verses";
 import { currentItem } from "../lib/items";
-import { cadenceLabel, lastPrayedLabel, sameLocalDay } from "../lib/format";
+import { cadenceLabel, dateLabel, followUpLabel, lastPrayedLabel, sameLocalDay } from "../lib/format";
+import { followUpsDue } from "../lib/scoring";
 import { DEFAULT_SETTINGS, type Category, type Point, type PointUpdate, type PrayerLog, type Settings, type TimeEntry } from "../lib/types";
+
+function canRevisitIn(all: Point[], id: string | undefined) {
+  const st = all.find((p) => p.id === id)?.status;
+  return st === "active" || st === "answered";
+}
+
+// A card waiting to be shown needs an active point, or a point with a follow-up due (for example praise for an answered prayer).
+function showable(all: Point[], answered: PointUpdate[], settings: Settings, now: number) {
+  const ok = new Set(all.filter((p) => p.status === "active" || followUpsDue(p, answered, settings, now).length).map((p) => p.id));
+  return (id: string) => ok.has(id);
+}
 
 // If no card is waiting, add the next one, unless today's time target is reached
 // (then the target screen shows, until you tap "Keep praying").
-function fill(snap: SessionSnapshot, all: Point[], settings: Settings, logs: PrayerLog[], time: TimeEntry[]): SessionSnapshot {
+function fill(snap: SessionSnapshot, all: Point[], settings: Settings, logs: PrayerLog[], time: TimeEntry[], answered: PointUpdate[]): SessionSnapshot {
   if (snap.backTo !== undefined) return snap; // an earlier card is on screen (previous card)
   const now = Date.now();
-  const active = new Set(all.filter((p) => p.status === "active").map((p) => p.id));
-  if (currentIndex(snap, (id) => active.has(id)) !== -1) return snap;
+  const ok = showable(all, answered, settings, now);
+  if (currentIndex(snap, ok) !== -1) return snap;
   let next = snap;
-  if (snap.keepGoing || !targetReached(minutesToday(logs, now, time), settings)) next = addNext(snap, all, settings, now);
+  if (snap.keepGoing || !targetReached(minutesToday(logs, now, time), settings)) next = addNext(snap, all, settings, now, answered);
   // No card left (target reached, or nothing to show): pause the timer, so waiting time does not count.
-  if (currentIndex(next, (id) => active.has(id)) === -1) next = { ...pauseTimer(next, now), cardMs: 0 };
+  if (currentIndex(next, ok) === -1) next = { ...pauseTimer(next, now), cardMs: 0 };
   return next;
 }
 
@@ -51,6 +64,7 @@ export function Today({ go }: { go: Go }) {
   const [cats, setCats] = useState<Category[]>([]);
   const [logs, setLogs] = useState<PrayerLog[]>([]);
   const [time, setTime] = useState<TimeEntry[]>([]);
+  const [answered, setAnswered] = useState<PointUpdate[]>([]);
   const [updates, setUpdates] = useState<PointUpdate[]>([]);
   const [note, setNote] = useState("");
   const [adding, setAdding] = useState(false);
@@ -59,13 +73,14 @@ export function Today({ go }: { go: Go }) {
   const [awayKeep, setAwayKeep] = useState("10"); // minutes typed in the "away" question
 
   async function reloadPoints() {
-    const [all, c, l, st, tm] = await Promise.all([listPoints(), listCategories(), listLogs(), getSettings(), listTime()]);
+    const [all, c, l, st, tm, au] = await Promise.all([listPoints(), listCategories(), listLogs(), getSettings(), listTime(), listAnsweredUpdates()]);
     setPoints(new Map(all.map((p) => [p.id, p])));
     setCats(c);
     setLogs(l);
     setTime(tm);
+    setAnswered(au);
     setSettings(st);
-    return { all, logs: l, settings: st, time: tm };
+    return { all, logs: l, settings: st, time: tm, answered: au };
   }
 
   // Start (or continue) today's cards. A session from an earlier day, or from an older app version, starts over.
@@ -74,9 +89,9 @@ export function Today({ go }: { go: Go }) {
     let s = forceNewDay ? undefined : await getSession();
     if (!s || !sameLocalDay(s.startedAt, Date.now())) s = newDay(data.all, data.settings, Date.now());
     else s = markBack(addMissingDailies(s, data.all, Date.now()), Date.now()); // back from the background: see markBack
-    // The earlier card shown again is no longer active (for example answered on its page): go back to the current card.
-    if (s.backTo !== undefined && data.all.find((p) => p.id === s!.cards[s!.backTo!]?.id)?.status !== "active") s = returnToCurrent(s, Date.now());
-    await update(fill(s, data.all, data.settings, data.logs, data.time));
+    // The earlier card shown again was archived or deleted: go back to the current card.
+    if (s.backTo !== undefined && !canRevisitIn(data.all, s.cards[s.backTo]?.id)) s = returnToCurrent(s, Date.now());
+    await update(fill(s, data.all, data.settings, data.logs, data.time, data.answered));
   }
 
   useEffect(() => {
@@ -87,15 +102,16 @@ export function Today({ go }: { go: Go }) {
     return () => document.removeEventListener("visibilitychange", onChange);
   }, []);
 
-  const isActive = (id: string) => points.get(id)?.status === "active";
-  const index = session ? currentIndex(session, isActive) : -1;
+  const index = session ? currentIndex(session, showable([...points.values()], answered, settings, Date.now())) : -1;
+  // An earlier card can be shown again if its point is active or answered (a praise card).
+  const canRevisit = (id: string) => canRevisitIn([...points.values()], id);
   // Previous card: an earlier card shown again. Otherwise the current card.
   const backTo = session?.backTo;
   const revisiting = backTo !== undefined;
   const shownIndex = revisiting ? backTo : index;
   const current = shownIndex >= 0 ? points.get(session!.cards[shownIndex].id) : undefined;
   const earlierResult = revisiting ? session!.cards[backTo].result : undefined;
-  const prevIndex = session ? previousIndex(session, revisiting ? backTo : index >= 0 ? index : session.cards.length, isActive) : -1;
+  const prevIndex = session ? previousIndex(session, revisiting ? backTo : index >= 0 ? index : session.cards.length, canRevisit) : -1;
 
   // Prayer time for the card on screen, from the Start / Pause timer.
   const elapsedSeconds = () => (session ? cardSeconds(session, Date.now()) : 0);
@@ -145,7 +161,7 @@ export function Today({ go }: { go: Go }) {
       } else await addTime(cardSeconds(session, now), now);
       const data = await reloadPoints();
       const next = result === "prayed" ? record(session, backTo, "prayed") : session;
-      await update(fill(returnToCurrent(next, now), data.all, data.settings, data.logs, data.time));
+      await update(fill(returnToCurrent(next, now), data.all, data.settings, data.logs, data.time, data.answered));
       return;
     }
     // Prayed saves the time with the prayer. Later saves it as other prayer time. The next card starts at 0
@@ -153,7 +169,7 @@ export function Today({ go }: { go: Go }) {
     if (result === "prayed") await markPrayed(current.id, now, cardSeconds(session, now));
     else await addTime(cardSeconds(session, now), now);
     const data = await reloadPoints();
-    await update(fill(resetCardTime(record(session, index, result), now), data.all, data.settings, data.logs, data.time));
+    await update(fill(resetCardTime(record(session, index, result), now), data.all, data.settings, data.logs, data.time, data.answered));
   }
   const prayed = () => once(() => finish("prayed"));
   const later = () => once(() => finish("later"));
@@ -175,14 +191,14 @@ export function Today({ go }: { go: Go }) {
     const now = Date.now();
     await addTime(cardSeconds(session, now), now); // time on the earlier card
     const data = await reloadPoints();
-    await update(fill(returnToCurrent(session, now), data.all, data.settings, data.logs, data.time));
+    await update(fill(returnToCurrent(session, now), data.all, data.settings, data.logs, data.time, data.answered));
   }
 
   // After the target: one more card at a time, until you stop. It never runs out (it starts new rounds).
   async function keepPraying() {
     if (!session) return;
     const data = await reloadPoints();
-    await update(fill({ ...session, keepGoing: true }, data.all, data.settings, data.logs, data.time));
+    await update(fill({ ...session, keepGoing: true }, data.all, data.settings, data.logs, data.time, data.answered));
   }
 
   async function toggleTimer() {
@@ -354,6 +370,8 @@ export function Today({ go }: { go: Go }) {
   }
 
   const urgent = urgentLabel(current, Date.now());
+  // Praise or follow-up steps due for this card. An earlier card shown again keeps no chip (its step is done).
+  const followUps = revisiting ? [] : followUpsDue(current, answered, settings, Date.now());
   const item = currentItem(current);
   // An earlier prayed card: its list has moved on, so show the item from that prayer.
   const prayedItem =
@@ -375,6 +393,11 @@ export function Today({ go }: { go: Go }) {
           {cat && <span class="chip">{cat.name}</span>}
           {urgent && <span class="chip urgent">{urgent}</span>}
           {revisiting && <span class="chip earlier">Earlier today · {earlierResult === "prayed" ? "prayed" : "later"}</span>}
+          {followUps.map((f) => (
+            <span class="chip praise" key={f.update?.id ?? f.kind}>
+              {f.kind === "schedule" ? "Follow-up" : "Praise"} · {followUpLabel(f.months)} {f.kind === "schedule" ? "" : "since answered"}
+            </span>
+          ))}
         </div>
         <h2 class="point-title">{current.title}</h2>
         {!running && <p class="small muted timer-hint">Timer paused. Tap Start praying to count your prayer time.</p>}
@@ -382,6 +405,12 @@ export function Today({ go }: { go: Go }) {
           <p class="small muted">You prayed for this earlier today. Prayed adds this time to that prayer. It does not count twice.</p>
         )}
         {current.details && <p class="details">{current.details}</p>}
+        {followUps.filter((f) => f.update).map((f) => (
+          <div class="item-box" key={f.update!.id}>
+            <div class="small muted">Answered {dateLabel(f.update!.answeredAt!)}</div>
+            <p class="item-text">{f.update!.text}</p>
+          </div>
+        ))}
         {item && prayedItem === undefined && (
           <div class="item-box">
             <div class="small muted">Today's item · {item.index + 1} of {item.total}</div>
@@ -407,7 +436,13 @@ export function Today({ go }: { go: Go }) {
         )}
         <p class="small muted">
           {lastPrayedLabel(current.lastPrayedAt)}
-          {current.daily ? " · every day" : ` · goal: ${cadenceLabel(current.cadenceDays).toLowerCase()}`}
+          {current.status === "answered"
+            ? ` · answered ${dateLabel(current.answeredAt!)}`
+            : current.followUpFrom !== undefined
+              ? " · follow-up schedule"
+              : current.daily
+                ? " · every day"
+                : ` · goal: ${cadenceLabel(current.cadenceDays).toLowerCase()}`}
         </p>
 
         {adding ? (
@@ -428,7 +463,7 @@ export function Today({ go }: { go: Go }) {
             <button class="primary big-btn" onClick={prayed}>Prayed ✓</button>
             {!revisiting && <button onClick={later}>Later</button>}
             <button onClick={() => setAdding(true)}>+ Update</button>
-            <UrgentControl point={current} save={saveCurrent} />
+            {current.status === "active" && <UrgentControl point={current} save={saveCurrent} />}
             <button onClick={() => go({ page: "detail", id: current.id, from: "today" })}>Open</button>
           </div>
         )}

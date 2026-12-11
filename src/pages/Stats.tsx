@@ -3,16 +3,7 @@ import { BarChart } from "../components/BarChart";
 import { fixDayMinutes, listLogs, listTime } from "../lib/db";
 import { buckets, formatMinutes, minutesToday, RANGE_COUNT, streaks, totalMinutes, type Range } from "../lib/stats";
 import type { PrayerLog, TimeEntry } from "../lib/types";
-
-// "YYYY-MM-DD" for a date input, in local time, and back.
-const dateValue = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-const fromDateValue = (v: string) => {
-  const [y, m, d] = v.split("-").map(Number);
-  return new Date(y, m - 1, d, 12).getTime();
-};
+import { dateValue, fromDateValue } from "../lib/format";
 
 const UNIT: Record<Range, string> = { day: "day", week: "week", month: "month" };
 const TITLE: Record<Range, string> = {

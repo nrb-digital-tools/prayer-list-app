@@ -10,6 +10,7 @@ import {
 } from "./types";
 import { currentItem } from "./items";
 import { minutesToday } from "./stats";
+import { followUpStart } from "./scoring";
 
 interface PrayerDB extends DBSchema {
   points: { key: string; value: Point; indexes: { "by-status": string } };
@@ -86,15 +87,20 @@ export async function deletePoint(id: string): Promise<void> {
 }
 
 // Mark a point as prayed. This resets its score to 0.
+// It also ends the follow-up steps that are due (of the point and of its answered updates): see followUpsDue.
 export async function markPrayed(id: string, at = Date.now(), seconds?: number): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction(["points", "logs"], "readwrite");
+  const tx = db.transaction(["points", "logs", "updates"], "readwrite");
   const p = await tx.objectStore("points").get(id);
   if (p) {
     // A list point moves on to its next item (and wraps to the first after the last).
     const cur = currentItem(p);
     const next = cur ? { itemIndex: (cur.index + 1) % cur.total } : {};
-    await tx.objectStore("points").put({ ...p, ...next, lastPrayedAt: at, updatedAt: at });
+    const done = followUpStart(p) !== undefined ? { followUpDoneAt: at } : {};
+    await tx.objectStore("points").put({ ...p, ...next, ...done, lastPrayedAt: at, updatedAt: at });
+    for (const u of await tx.objectStore("updates").index("by-point").getAll(id)) {
+      if (u.answeredAt) await tx.objectStore("updates").put({ ...u, followUpDoneAt: at, updatedAt: at });
+    }
     await tx.objectStore("logs").put({ id: newId(), pointId: id, prayedAt: at, item: cur?.text, seconds, updatedAt: at });
   }
   await tx.done;

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "preact/hooks";
-import { addCategory, createPoint, getPoint, listCategories, savePoint } from "../lib/db";
-import { CADENCE_PRESETS } from "../lib/format";
+import { addCategory, createPoint, getPoint, getSettings, listCategories, savePoint } from "../lib/db";
+import { CADENCE_PRESETS, dateValue, followUpLabel, fromDateValue } from "../lib/format";
+import { DEFAULT_SETTINGS } from "../lib/types";
 import { parseItems, reindex } from "../lib/items";
 import type { Category } from "../lib/types";
 
 const CUSTOM = "custom";
+const FOLLOW_UP = "followup"; // follow-up schedule (seed sown, gift) instead of "every N days"
 
 export function PointForm({ id, done }: { id?: string; done: (id?: string) => void }) {
   const [title, setTitle] = useState("");
@@ -15,11 +17,14 @@ export function PointForm({ id, done }: { id?: string; done: (id?: string) => vo
   const [newCat, setNewCat] = useState("");
   const [itemsText, setItemsText] = useState("");
   const [daily, setDaily] = useState(false);
+  const [from, setFrom] = useState(dateValue(Date.now())); // follow-up start date
+  const [steps, setSteps] = useState(DEFAULT_SETTINGS.followUpMonths);
   const [cats, setCats] = useState<Category[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
     listCategories().then(setCats);
+    getSettings().then((s) => setSteps(s.followUpMonths));
     if (!id) return;
     getPoint(id).then((p) => {
       if (!p) return;
@@ -28,7 +33,10 @@ export function PointForm({ id, done }: { id?: string; done: (id?: string) => vo
       setCategoryId(p.categoryId ?? "");
       setItemsText((p.items ?? []).join("\n"));
       setDaily(!!p.daily);
-      if (CADENCE_PRESETS.some((c) => c.days === p.cadenceDays)) setCadence(String(p.cadenceDays));
+      if (p.followUpFrom !== undefined) {
+        setCadence(FOLLOW_UP);
+        setFrom(dateValue(p.followUpFrom));
+      } else if (CADENCE_PRESETS.some((c) => c.days === p.cadenceDays)) setCadence(String(p.cadenceDays));
       else {
         setCadence(CUSTOM);
         setCustom(String(p.cadenceDays));
@@ -38,7 +46,10 @@ export function PointForm({ id, done }: { id?: string; done: (id?: string) => vo
 
   async function submit(e: Event) {
     e.preventDefault();
-    const cadenceDays = daily ? 1 : cadence === CUSTOM ? Number(custom) : Number(cadence);
+    const followUp = !daily && cadence === FOLLOW_UP;
+    // A follow-up point keeps its old goal gap (it is not used while the schedule is on).
+    const cadenceDays = daily ? 1 : followUp ? (id ? ((await getPoint(id))?.cadenceDays ?? 7) : 7) : cadence === CUSTOM ? Number(custom) : Number(cadence);
+    if (followUp && !from) return setError("Pick a start date.");
     if (!title.trim()) return setError("Please enter a title.");
     if (!Number.isFinite(cadenceDays) || cadenceDays < 1) return setError("Enter a number of days (1 or more).");
 
@@ -53,6 +64,7 @@ export function PointForm({ id, done }: { id?: string; done: (id?: string) => vo
       cadenceDays: Math.round(cadenceDays),
       categoryId: catId,
       daily: daily || undefined,
+      followUpFrom: followUp ? fromDateValue(from) : undefined,
       items: items.length ? items : undefined,
       itemIndex: items.length ? reindex(existing, items) : undefined,
     };
@@ -114,8 +126,19 @@ export function PointForm({ id, done }: { id?: string; done: (id?: string) => vo
             <option key={c.days} value={c.days}>{c.label}</option>
           ))}
           <option value={CUSTOM}>Custom…</option>
+          <option value={FOLLOW_UP}>Follow-up schedule (seed sown, gift)</option>
         </select>
       </label>
+      {cadence === FOLLOW_UP && (
+        <label>
+          Start date
+          <input type="date" value={from} onInput={(e) => setFrom((e.target as HTMLInputElement).value)} />
+          <span class="small muted">
+            Comes up {steps.map(followUpLabel).join(", ")} after this date (change the steps in Settings). It is not part of the
+            rotation.
+          </span>
+        </label>
+      )}
       {cadence === CUSTOM && (
         <label>
           Every how many days?

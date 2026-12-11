@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { dayStart, isDue, lastPrayed, nextCard, nextDue, rawRatio, score, type Round } from "./scoring";
+import { addMonths, dayStart, followUpsDue, isDue, lastPrayed, nextCard, nextDue, nextFollowUp, rawRatio, score, type Round } from "./scoring";
 import { addMissingDailies, addNext, AWAY_ASK_MS, cardSeconds, currentIndex, goBack, markBack, markHidden, resolveAway, MAX_CARD_SECONDS, newDay, pauseTimer, previousIndex, record, resetCardTime, returnToCurrent, roundOf, startTimer, targetReached } from "./session";
 import { minutesToday } from "./stats";
-import { DEFAULT_SETTINGS, type Point, type Settings } from "./types";
+import { followUpLabel, parseMonths } from "./format";
+import { DEFAULT_SETTINGS, type Point, type PointUpdate, type Settings } from "./types";
 import type { SessionSnapshot } from "./db";
 
 const DAY = 86_400_000;
@@ -365,5 +366,101 @@ describe("away with the timer running (ask when I come back)", () => {
     expect(all.timerSince).toBe(at); // still running
     expect(cardSeconds(resolveAway(back, at, 0), at)).toBe(3 * 60);
     expect(cardSeconds(resolveAway(back, at, 10 * MIN), at)).toBe(13 * 60);
+  });
+});
+
+describe("follow-up schedule (praise after an answer, seeds sown, gifts)", () => {
+  // Local dates, so the test does not depend on the time zone.
+  const d = (y: number, m: number, day: number, h = 12) => new Date(y, m - 1, day, h).getTime();
+  const ANS = d(2026, 1, 31, 15); // answered on Jan 31, 3 pm
+  const answered = (over: Partial<Point> = {}) => pt({ id: "ans", status: "answered", answeredAt: ANS, lastPrayedAt: ANS, ...over });
+  const months = (list: ReturnType<typeof followUpsDue>) => list.map((f) => f.months);
+
+  it("adds months by the calendar (Jan 31 + 1 month = Feb 28)", () => {
+    expect(new Date(addMonths(ANS, 1)).getDate()).toBe(28);
+    expect(new Date(addMonths(ANS, 1)).getMonth()).toBe(1);
+    expect(new Date(addMonths(ANS, 12)).getFullYear()).toBe(2027);
+  });
+  it("an answered point is due for praise from the start of the day 1, 3, 6, and 12 months later", () => {
+    expect(followUpsDue(answered(), [], S, d(2026, 2, 27))).toEqual([]);
+    expect(months(followUpsDue(answered(), [], S, d(2026, 2, 28, 0) + 1000))).toEqual([1]);
+    expect(followUpsDue(answered(), [], S, d(2026, 2, 28))[0].kind).toBe("answered");
+    expect(months(followUpsDue(answered(), [], S, d(2026, 5, 1)))).toEqual([3]); // the 1-month step was missed: only the newest counts
+  });
+  it("praying it ends that step; the next step comes later; after the last step it stops", () => {
+    const p = answered({ followUpDoneAt: d(2026, 3, 1) });
+    expect(followUpsDue(p, [], S, d(2026, 4, 29))).toEqual([]);
+    expect(months(followUpsDue(p, [], S, d(2026, 4, 30)))).toEqual([3]); // Jan 31 + 3 months = Apr 30
+    const done = answered({ followUpDoneAt: d(2027, 2, 1) });
+    expect(followUpsDue(done, [], S, d(2030, 1, 1))).toEqual([]);
+  });
+  it("uses the steps from Settings", () => {
+    const s2 = { ...S, followUpMonths: [2, 24] };
+    expect(followUpsDue(answered(), [], s2, d(2026, 3, 15))).toEqual([]);
+    expect(months(followUpsDue(answered(), [], s2, d(2026, 4, 1)))).toEqual([2]);
+    expect(months(followUpsDue(answered({ followUpDoneAt: d(2026, 4, 1) }), [], s2, d(2028, 2, 1)))).toEqual([24]);
+  });
+  it("a seed or gift point follows the schedule from its start date; archived points never come up", () => {
+    const seed = pt({ id: "seed", followUpFrom: ANS });
+    expect(followUpsDue(seed, [], S, d(2026, 3, 1))[0]).toEqual({ months: 1, kind: "schedule" });
+    expect(followUpsDue({ ...seed, status: "archived" }, [], S, d(2026, 3, 1))).toEqual([]);
+  });
+  it("an answered update has its own schedule", () => {
+    const p = pt({ id: "host" });
+    const u: PointUpdate = { id: "u1", pointId: "host", text: "Visa came", createdAt: 0, updatedAt: 0, answeredAt: ANS };
+    const other: PointUpdate = { ...u, id: "u2", pointId: "elsewhere" };
+    const due = followUpsDue(p, [u, other], S, d(2026, 3, 1));
+    expect(due).toEqual([{ months: 1, kind: "update", update: u }]);
+    expect(followUpsDue(p, [{ ...u, followUpDoneAt: d(2026, 3, 1) }], S, d(2026, 3, 2))).toEqual([]);
+  });
+  it("next follow-up date, for the labels", () => {
+    expect(nextFollowUp(ANS, undefined, S)).toBe(new Date(2026, 1, 28).getTime());
+    expect(nextFollowUp(ANS, d(2026, 3, 1), S)).toBe(new Date(2026, 3, 30).getTime());
+    expect(nextFollowUp(ANS, d(2027, 2, 1), S)).toBeUndefined();
+  });
+
+  describe("on the Pray screen (nextCard)", () => {
+    const now = d(2026, 3, 1);
+    it("a due follow-up is a normal due card; a seed point that is not due never shows", () => {
+      const seedLater = pt({ id: "seedLater", followUpFrom: d(2026, 2, 20) });
+      expect(nextCard([answered(), seedLater], S, now, R0)).toBe("ans");
+      expect(nextCard([answered(), seedLater], S, now, { shown: ["ans"], later: [] })).toBe("newRound");
+      expect(nextCard([seedLater], S, now, R0)).toBeUndefined();
+      expect(nextCard([answered({ followUpDoneAt: d(2026, 2, 28) })], S, now, R0)).toBeUndefined();
+    });
+    it("comes after overdue points (it counts as just due)", () => {
+      const overdue = pt({ id: "late", daysAgo: 20, lastPrayedAt: now - 20 * DAY });
+      expect(nextCard([answered(), overdue], S, now, R0)).toBe("late");
+      expect(nextCard([answered(), overdue], S, now, { shown: ["late"], later: [] })).toBe("ans");
+    });
+    it("an answered update makes its point due", () => {
+      const host = pt({ id: "host", lastPrayedAt: now - DAY });
+      const fresh = pt({ id: "other", lastPrayedAt: now - 2 * DAY });
+      const u: PointUpdate = { id: "u1", pointId: "host", text: "x", createdAt: 0, updatedAt: 0, answeredAt: ANS };
+      expect(nextCard([host, fresh], S, now, R0)).toBe("other"); // not due: soonest next due date first
+      expect(nextCard([host, fresh], S, now, R0, [u])).toBe("host");
+    });
+    it("daily points are not added again (they come every day anyway)", () => {
+      const daily = answered({ status: "active", daily: true, answeredAt: undefined, followUpFrom: ANS });
+      expect(nextCard([daily], S, now, R0)).toBeUndefined();
+    });
+    it("a seed point is not in the normal rotation or the wild cards", () => {
+      const seed = pt({ id: "seed", followUpFrom: d(2026, 2, 20), daysAgo: 100 });
+      expect(dayStart([seed], S, now)).toEqual([]);
+    });
+  });
+});
+
+describe("follow-up text", () => {
+  it("reads the steps typed in Settings", () => {
+    expect(parseMonths("1, 3, 6, 12")).toEqual([1, 3, 6, 12]);
+    expect(parseMonths("12 6,6 1")).toEqual([1, 6, 12]);
+    expect(parseMonths("")).toBeUndefined();
+    expect(parseMonths("1, two")).toBeUndefined();
+    expect(parseMonths("0, 3")).toBeUndefined();
+    expect(parseMonths("1.5")).toBeUndefined();
+  });
+  it("names the steps", () => {
+    expect([1, 3, 12, 18, 24].map(followUpLabel)).toEqual(["1 month", "3 months", "1 year", "18 months", "2 years"]);
   });
 });

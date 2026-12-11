@@ -56,7 +56,7 @@ export function Points({ go }: { go: Go }) {
             <button class="list-item" onClick={() => go({ page: "detail", id: p.id, from: "points" })}>
               <span class="list-title">{p.title}</span>
               <span class="small muted">
-                {lastPrayedLabel(p.lastPrayedAt)} · {p.daily ? "every day" : cadenceLabel(p.cadenceDays).toLowerCase()}
+                {lastPrayedLabel(p.lastPrayedAt)} · {p.daily ? "every day" : p.followUpFrom !== undefined ? "follow-up schedule" : cadenceLabel(p.cadenceDays).toLowerCase()}
                 {currentItem(p) ? ` · list ${currentItem(p)!.index + 1}/${currentItem(p)!.total}` : ""}
                 {isUrgent(p, Date.now()) ? " · urgent" : ""}
               </span>

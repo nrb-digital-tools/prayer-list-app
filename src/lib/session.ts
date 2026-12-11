@@ -1,7 +1,7 @@
 // Today's list of cards, step by step. No screen code here, so it is easy to test.
 import type { SessionSnapshot } from "./db";
 import { dayStart, isUrgent, nextCard, type Round } from "./scoring";
-import type { Point, Settings } from "./types";
+import type { Point, PointUpdate, Settings } from "./types";
 
 // A new day: daily points, wild cards, and hard-limit points first.
 export function newDay(points: Point[], s: Settings, now: number): SessionSnapshot {
@@ -35,12 +35,12 @@ export function currentIndex(snap: SessionSnapshot, isActive: (id: string) => bo
 
 // Add the next card. Starts a new round when every point has had its turn.
 // Returns the same snapshot when there is nothing to add (no non-daily points).
-export function addNext(snap: SessionSnapshot, points: Point[], s: Settings, now: number): SessionSnapshot {
-  let next = nextCard(points, s, now, roundOf(snap));
+export function addNext(snap: SessionSnapshot, points: Point[], s: Settings, now: number, answered: PointUpdate[] = []): SessionSnapshot {
+  let next = nextCard(points, s, now, roundOf(snap), answered);
   let roundStart = snap.roundStart;
   if (next === "newRound") {
     roundStart = snap.cards.length;
-    next = nextCard(points, s, now, { shown: [], later: [] });
+    next = nextCard(points, s, now, { shown: [], later: [] }, answered);
   }
   if (!next || next === "newRound") return snap;
   return { ...snap, roundStart, cards: [...snap.cards, { id: next }] };
