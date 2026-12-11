@@ -1,16 +1,19 @@
 import { useEffect, useState } from "preact/hooks";
-import { addCategory, deleteCategory, getSettings, listCategories, saveSettings } from "../lib/db";
+import type { Go } from "../App";
+import { addCategory, deleteCategory, getSettings, listCategories, listLogs, saveSettings } from "../lib/db";
 import { applyTheme } from "../lib/theme";
 import { ESV_NOTICE } from "../lib/verses";
 import { importBackup, shareBackup } from "../lib/backup";
+import { streaks } from "../lib/stats";
 import { DEFAULT_SETTINGS, type Category, type Settings, type Theme } from "../lib/types";
 
-export function SettingsPage() {
+export function SettingsPage({ go }: { go: Go }) {
   const [s, setS] = useState<Settings>(DEFAULT_SETTINGS);
   const [cats, setCats] = useState<Category[]>([]);
   const [newCat, setNewCat] = useState("");
   const [msg, setMsg] = useState("");
   const [persisted, setPersisted] = useState<boolean>();
+  const [streak, setStreak] = useState(0);
   // Show the fields only after the saved settings load. Otherwise a change typed
   // in that first moment is overwritten by the load and lost.
   const [loaded, setLoaded] = useState(false);
@@ -21,6 +24,7 @@ export function SettingsPage() {
       setLoaded(true);
     });
     listCategories().then(setCats);
+    listLogs().then((logs) => setStreak(streaks(logs, Date.now()).current));
     navigator.storage?.persisted?.().then(setPersisted).catch(() => {});
   }, []);
 
@@ -68,6 +72,11 @@ export function SettingsPage() {
   return (
     <section class="stack">
       <h1>Settings</h1>
+
+      <button class="list-item" onClick={() => go({ page: "stats", from: "settings" })}>
+        <span class="list-title">📊 Stats ›</span>
+        <span class="small muted">🔥 {streak}-day streak · minutes per day, week, and month</span>
+      </button>
 
       <div class="card stack">
         <h2>Appearance</h2>

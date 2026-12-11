@@ -202,11 +202,14 @@ export function Today({ go }: { go: Go }) {
     <>
     <div class="row between">
       <h1>Pray</h1>
-      {streak.current > 0 && (
-        <span class={streak.prayedToday ? "streak" : "streak at-risk"} title="Days in a row with at least one prayer">
-          🔥 {streak.current} {streak.current === 1 ? "day" : "days"}
-        </span>
-      )}
+      {/* Always shown (also at 0). A tap opens Stats. */}
+      <button
+        class={streak.prayedToday ? "streak" : "streak at-risk"}
+        title="Days in a row with at least one prayer. Tap for stats."
+        onClick={() => go({ page: "stats", from: "today" })}
+      >
+        🔥 {streak.current} {streak.current === 1 ? "day" : "days"}
+      </button>
     </div>
     <figure class="verse">
       <blockquote>“{verse.text}”</blockquote>

@@ -11,7 +11,7 @@ const TITLE: Record<Range, string> = {
   month: "Minutes prayed per month (last 12 months)",
 };
 
-export function Stats() {
+export function Stats({ back }: { back: () => void }) {
   const [logs, setLogs] = useState<PrayerLog[]>();
   const [range, setRange] = useState<Range>("day");
   const [table, setTable] = useState(false);
@@ -32,6 +32,7 @@ export function Stats() {
 
   return (
     <section class="stack">
+      <button class="link" onClick={back}>← Back</button>
       <h1>Stats</h1>
 
       <div class="tiles">
@@ -68,7 +69,7 @@ export function Stats() {
         </p>
         <BarChart data={data} label={TITLE[range]} />
         {!recorded && (
-          <p class="small muted">No time recorded yet. Minutes are counted while a card is open on the Pray screen.</p>
+          <p class="small muted">No time recorded yet. Tap Start praying on the Pray screen to count your minutes.</p>
         )}
         <button class="link" onClick={() => setTable(!table)}>{table ? "Hide table" : "Show as table"}</button>
         {table && (
@@ -83,7 +84,7 @@ export function Stats() {
             </tbody>
           </table>
         )}
-        <p class="small muted">Minutes are counted while a card is open and the app is on screen, up to 15 minutes per card. They are approximate.</p>
+        <p class="small muted">Minutes come from the Start / Pause timer on the Pray screen, up to 30 minutes per card. Only cards you mark Prayed count.</p>
       </div>
 
       <p class="small muted">All time: {s.daysPrayed} {s.daysPrayed === 1 ? "day" : "days"} with prayer · {logs.length} {logs.length === 1 ? "prayer" : "prayers"} logged.</p>
