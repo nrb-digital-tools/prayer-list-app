@@ -53,6 +53,7 @@ export function Today({ go }: { go: Go }) {
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [, setTick] = useState(0);
+  const [tabbarHeight, setTabbarHeight] = useState(0);
 
   async function reloadPoints() {
     const [all, c, l, st] = await Promise.all([listPoints(), listCategories(), listLogs(), getSettings()]);
@@ -74,6 +75,16 @@ export function Today({ go }: { go: Go }) {
 
   useEffect(() => {
     load();
+  }, []);
+
+  // The Start / Pause bar sits just above the tab bar. The tab bar height changes with
+  // the screen (phone on its side, safe area), so measure it.
+  useEffect(() => {
+    const tabbar = document.querySelector(".tabbar");
+    if (!tabbar) return;
+    const ro = new ResizeObserver(() => setTabbarHeight(tabbar.getBoundingClientRect().height));
+    ro.observe(tabbar);
+    return () => ro.disconnect();
   }, []);
 
   const index = session ? currentIndex(session, (id) => points.get(id)?.status === "active") : -1;
@@ -268,7 +279,6 @@ export function Today({ go }: { go: Go }) {
     <section>
       {header}
       <BackupBanner onRestored={restored} />
-      {progress}
       <div class="card">
         <div class="chips">
           {current.daily && <span class="chip">Daily</span>}
@@ -328,6 +338,9 @@ export function Today({ go }: { go: Go }) {
       {session.keepGoing && (
         <button class="link" onClick={stop}>Stop for now</button>
       )}
+      {/* Minutes and Start / Pause stay on screen while you scroll. The spacer keeps the bar off the last buttons. */}
+      <div class="timer-spacer" />
+      <div class="timer-bar" style={{ bottom: `${tabbarHeight}px` }}>{progress}</div>
     </section>
   );
 }
