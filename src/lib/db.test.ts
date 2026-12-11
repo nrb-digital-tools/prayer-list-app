@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import {
+  addCategory,
   addUpdate,
   createPoint,
   deletePoint,
@@ -9,10 +10,12 @@ import {
   getPoint,
   listPoints,
   listAnsweredUpdates,
+  listCategories,
   listUpdates,
   setUpdateAnswered,
   markAnswered,
   markPrayed,
+  renameCategory,
   reopenPoint,
 } from "./db";
 import { currentItem } from "./items";
@@ -115,5 +118,16 @@ describe("edit an update", () => {
     expect(after.text).toBe("New text");
     expect(after.createdAt).toBe(u.createdAt);
     expect(after.updatedAt).toBeGreaterThan(u.updatedAt);
+  });
+});
+
+describe("rename a category", () => {
+  it("changes the name and keeps the id, so its points stay in it", async () => {
+    const c = await addCategory("Missonaries");
+    const p = await createPoint({ title: "In category", cadenceDays: 7, categoryId: c.id });
+    await renameCategory(c.id, "Missionaries");
+    const after = (await listCategories()).find((x) => x.id === c.id)!;
+    expect(after.name).toBe("Missionaries");
+    expect((await getPoint(p.id))!.categoryId).toBe(c.id);
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Go } from "../App";
-import { addCategory, deleteCategory, getSettings, listCategories, listLogs, saveSettings } from "../lib/db";
+import { addCategory, deleteCategory, getSettings, listCategories, listLogs, renameCategory, saveSettings } from "../lib/db";
 import { applyTheme } from "../lib/theme";
 import { ESV_NOTICE } from "../lib/verses";
 import { importBackup, shareBackup } from "../lib/backup";
@@ -11,6 +11,8 @@ export function SettingsPage({ go }: { go: Go }) {
   const [s, setS] = useState<Settings>(DEFAULT_SETTINGS);
   const [cats, setCats] = useState<Category[]>([]);
   const [newCat, setNewCat] = useState("");
+  const [renaming, setRenaming] = useState<string>(); // id of the category being renamed
+  const [catName, setCatName] = useState("");
   const [msg, setMsg] = useState("");
   const [persisted, setPersisted] = useState<boolean>();
   const [streak, setStreak] = useState(0);
@@ -110,12 +112,23 @@ export function SettingsPage({ go }: { go: Go }) {
 
       <div class="card stack">
         <h2>Categories</h2>
-        {cats.map((c) => (
-          <div key={c.id} class="row between">
-            <span>{c.name}</span>
-            <button class="link" onClick={async () => { if (confirm(`Delete category "${c.name}"? Its points are kept.`)) { await deleteCategory(c.id); setCats(await listCategories()); } }}>Delete</button>
-          </div>
-        ))}
+        {cats.map((c) =>
+          renaming === c.id ? (
+            <div key={c.id} class="row">
+              <input class="grow" aria-label="Category name" value={catName} onInput={(e) => setCatName((e.target as HTMLInputElement).value)} />
+              <button class="primary" onClick={async () => { if (catName.trim()) { await renameCategory(c.id, catName.trim()); setRenaming(undefined); setCats(await listCategories()); } }}>Save</button>
+              <button onClick={() => setRenaming(undefined)}>Cancel</button>
+            </div>
+          ) : (
+            <div key={c.id} class="row between">
+              <span>{c.name}</span>
+              <span class="row">
+                <button class="link" onClick={() => { setRenaming(c.id); setCatName(c.name); }}>Rename</button>
+                <button class="link" onClick={async () => { if (confirm(`Delete category "${c.name}"? Its points are kept.`)) { await deleteCategory(c.id); setCats(await listCategories()); } }}>Delete</button>
+              </span>
+            </div>
+          )
+        )}
         <div class="row">
           <input class="grow" placeholder="New category" value={newCat} onInput={(e) => setNewCat((e.target as HTMLInputElement).value)} />
           <button onClick={async () => { if (newCat.trim()) { await addCategory(newCat.trim()); setNewCat(""); setCats(await listCategories()); } }}>Add</button>

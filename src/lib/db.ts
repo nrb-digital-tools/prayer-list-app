@@ -158,6 +158,12 @@ export async function addCategory(name: string): Promise<Category> {
   return c;
 }
 
+export async function renameCategory(id: string, name: string): Promise<void> {
+  const db = await getDB();
+  const c = await db.get("categories", id);
+  if (c) await db.put("categories", { ...c, name, updatedAt: Date.now() });
+}
+
 export async function deleteCategory(id: string): Promise<void> {
   const db = await getDB();
   await db.delete("categories", id);
