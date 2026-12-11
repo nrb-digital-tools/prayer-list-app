@@ -222,3 +222,6 @@ section > h2 { margin: 18px 0 6px; }
 @media (max-width: 360px) {
   .timer-bar .timer-btn { min-width: 9rem; font-size: 1.05rem; padding: 8px 10px; }
 }
+
+/* Pray card: open updates scroll inside this box, so a long list does not push the buttons far down */
+.updates-box { max-height: 35dvh; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; margin-top: 4px; }

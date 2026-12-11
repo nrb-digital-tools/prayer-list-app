@@ -39,16 +39,12 @@ function fill(snap: SessionSnapshot, all: Point[], settings: Settings, logs: Pra
   return next;
 }
 
-// A card shows this many updates at first. "Show all" shows the rest.
-const SHOWN_UPDATES = 3;
-
 export function Today({ go }: { go: Go }) {
   const [session, setSession] = useState<SessionSnapshot>();
   const [points, setPoints] = useState<Map<string, Point>>(new Map());
   const [cats, setCats] = useState<Category[]>([]);
   const [logs, setLogs] = useState<PrayerLog[]>([]);
   const [updates, setUpdates] = useState<PointUpdate[]>([]);
-  const [showAll, setShowAll] = useState(false);
   const [note, setNote] = useState("");
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -102,7 +98,6 @@ export function Today({ go }: { go: Go }) {
 
   useEffect(() => {
     setUpdates([]);
-    setShowAll(false);
     setAdding(false);
     setNote("");
     // Only open updates show on the card. Answered ones are kept on the point page and the Answered tab.
@@ -297,14 +292,12 @@ export function Today({ go }: { go: Go }) {
         {updates.length > 0 && (
           <div class="updates">
             <div class="small muted">{updates.length === 1 ? "1 update" : `${updates.length} updates`} · newest first</div>
-            {(showAll ? updates : updates.slice(0, SHOWN_UPDATES)).map((u) => (
-              <UpdateEntry key={u.id} update={u} onAnswered={() => answerUpdate(u)} onReopen={() => {}} onDelete={() => deleteOne(u)} />
-            ))}
-            {updates.length > SHOWN_UPDATES && (
-              <button class="link small" onClick={() => setShowAll(!showAll)}>
-                {showAll ? "Show fewer" : `Show all ${updates.length} updates`}
-              </button>
-            )}
+            {/* All open updates, in a box that scrolls on its own when the list is long. */}
+            <div class="updates-box">
+              {updates.map((u) => (
+                <UpdateEntry key={u.id} update={u} onAnswered={() => answerUpdate(u)} onReopen={() => {}} onDelete={() => deleteOne(u)} />
+              ))}
+            </div>
           </div>
         )}
         <p class="small muted">
