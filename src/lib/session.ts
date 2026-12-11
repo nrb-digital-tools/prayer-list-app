@@ -1,6 +1,6 @@
 // Today's list of cards, step by step. No screen code here, so it is easy to test.
 import type { SessionSnapshot } from "./db";
-import { dayStart, nextCard, type Round } from "./scoring";
+import { dayStart, isUrgent, nextCard, type Round } from "./scoring";
 import type { Point, Settings } from "./types";
 
 // A new day: daily points, wild cards, and hard-limit points first.
@@ -8,11 +8,11 @@ export function newDay(points: Point[], s: Settings, now: number): SessionSnapsh
   return { version: 2, startedAt: now, cards: dayStart(points, s, now).map((id) => ({ id })), roundStart: 0 };
 }
 
-// Guaranteed daily points added after the day started (or edited to daily) are added
-// before the next card, if they are not in today's list yet and not prayed today.
+// Guaranteed daily points and urgent points added after the day started (or edited to daily or urgent)
+// are added before the next card, if they are not in today's list yet and not prayed today.
 export function addMissingDailies(snap: SessionSnapshot, points: Point[], now: number): SessionSnapshot {
   const inList = new Set(snap.cards.map((c) => c.id));
-  const missing = dayStart(points.filter((p) => p.daily), { neglectSlots: 0, maxGapDays: Infinity } as Settings, now).filter(
+  const missing = dayStart(points.filter((p) => p.daily || isUrgent(p, now)), { neglectSlots: 0, maxGapDays: Infinity } as Settings, now).filter(
     (id) => !inList.has(id),
   );
   if (!missing.length) return snap;

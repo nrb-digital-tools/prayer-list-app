@@ -24,9 +24,9 @@ export function rawRatio(p: Point, now: number): number {
   return sinceHours / (p.cadenceDays * 24);
 }
 
+// Urgent points get no boost here: they show once a day with the first cards (see dayStart).
 export function score(p: Point, now: number, s: Settings): number {
-  const ratio = Math.min(rawRatio(p, now), s.ratioCap);
-  return ratio + (isUrgent(p, now) ? s.urgencyBoost : 0);
+  return Math.min(rawRatio(p, now), s.ratioCap);
 }
 
 // Oldest first. Ties go to the smaller id, so the order is stable.
@@ -46,13 +46,16 @@ export function isDue(p: Point, now: number): boolean {
 
 // Today's first cards, set once when the day starts:
 //   1. Guaranteed daily points not yet prayed today (oldest first by creation).
-//   2. Wild cards: due points prayed longest ago (neglectSlots of them).
-//   3. Hard limit: points not prayed for maxGapDays or more, not already picked (oldest first).
+//   2. Urgent points not yet prayed today (oldest last-prayed date first). While urgent, a point is a daily point.
+//   3. Wild cards: due points prayed longest ago (neglectSlots of them).
+//   4. Hard limit: points not prayed for maxGapDays or more, not already picked (oldest first).
 export function dayStart(points: Point[], s: Settings, now: number): string[] {
+  const notPrayedToday = (p: Point) => !(p.lastPrayedAt && sameLocalDay(p.lastPrayedAt, now));
   const dailies = points
-    .filter((p) => p.daily && isEligible(p) && !(p.lastPrayedAt && sameLocalDay(p.lastPrayedAt, now)))
+    .filter((p) => p.daily && isEligible(p) && notPrayedToday(p))
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-  const rotation = points.filter((p) => !p.daily && isEligible(p));
+  const urgent = points.filter((p) => !p.daily && isEligible(p) && isUrgent(p, now) && notPrayedToday(p)).sort(byOldest);
+  const rotation = points.filter((p) => inRotation(p, now));
   const wild = rotation
     .filter((p) => isDue(p, now))
     .sort(byOldest)
@@ -61,7 +64,12 @@ export function dayStart(points: Point[], s: Settings, now: number): string[] {
   const forced = rotation
     .filter((p) => !taken.has(p.id) && now - lastPrayed(p) >= s.maxGapDays * DAY)
     .sort(byOldest);
-  return [...dailies, ...wild, ...forced].map((p) => p.id);
+  return [...dailies, ...urgent, ...wild, ...forced].map((p) => p.id);
+}
+
+// Points that take turns one at a time. Daily and urgent points are not in the rotation.
+function inRotation(p: Point, now: number): boolean {
+  return !p.daily && isEligible(p) && !isUrgent(p, now);
 }
 
 // What has happened in the current round (a round = every non-daily point once).
@@ -70,8 +78,8 @@ export interface Round {
   later: string[]; // ids postponed with "Later" in this round, in the order they were postponed
 }
 
-// The next card after the day-start cards. Guaranteed daily points are never picked here.
-//   a. Due, overdue, or urgent points not yet shown in this round, by score (highest first).
+// The next card after the day-start cards. Guaranteed daily points and urgent points are never picked here.
+//   a. Due or overdue points not yet shown in this round, by score (highest first).
 //   b. Points postponed with "Later" in this round that have not come back yet (first postponed first).
 //      Each comes back once per round. A second "Later" waits for the next round.
 //   c. Not-yet-due points not yet shown in this round, by next due date (soonest first).
@@ -79,13 +87,13 @@ export interface Round {
 // (so "Later" never brings the same card straight back).
 // Returns "newRound" when every point has had its turn, and undefined when there are no points at all.
 export function nextCard(points: Point[], s: Settings, now: number, round: Round): string | "newRound" | undefined {
-  const pool = points.filter((p) => !p.daily && isEligible(p));
+  const pool = points.filter((p) => inRotation(p, now));
   if (pool.length === 0) return undefined;
   const shown = new Set(round.shown);
   const fresh = pool.filter((p) => !shown.has(p.id));
 
   const due = fresh
-    .filter((p) => isDue(p, now) || isUrgent(p, now))
+    .filter((p) => isDue(p, now))
     .sort((a, b) => score(b, now, s) - score(a, now, s) || byOldest(a, b));
   const ids = new Set(pool.map((p) => p.id));
   const timesShown = (id: string) => round.shown.filter((x) => x === id).length;

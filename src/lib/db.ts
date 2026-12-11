@@ -175,10 +175,11 @@ export async function deleteCategory(id: string): Promise<void> {
 // ---- Settings and session snapshot (in the "meta" store) ----
 export async function getSettings(): Promise<Settings> {
   const saved = (await (await getDB()).get("meta", "settings")) as Partial<Settings> | undefined;
-  // Drop settings from older versions (priority weights and points per day were removed).
-  const { priorityWeights: _old, sessionSize: _old2, ...rest } = (saved ?? {}) as Partial<Settings> & {
+  // Drop settings from older versions (priority weights, points per day, and the urgent boost were removed).
+  const { priorityWeights: _old, sessionSize: _old2, urgencyBoost: _old3, ...rest } = (saved ?? {}) as Partial<Settings> & {
     priorityWeights?: unknown;
     sessionSize?: unknown;
+    urgencyBoost?: unknown;
   };
   return { ...DEFAULT_SETTINGS, ...rest };
 }

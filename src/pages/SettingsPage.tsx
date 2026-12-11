@@ -99,7 +99,7 @@ export function SettingsPage({ go }: { go: Go }) {
           <span class="small muted">The Pray screen brings cards until you reach this. Only time on cards you mark Prayed counts. Then you can keep praying.</span>
         </label>
         <label>
-          Wild cards (due points prayed longest ago, shown right after the daily points)
+          Wild cards (due points prayed longest ago, shown right after the daily and urgent points)
           <input type="number" min={0} value={s.neglectSlots} onChange={(e) => change({ ...s, neglectSlots: Math.round(num((e.target as HTMLInputElement).value, 0, s.neglectSlots)) })} />
         </label>
         <label>

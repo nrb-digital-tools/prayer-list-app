@@ -11,17 +11,18 @@ The Pray screen has a **time target** (default 30 minutes a day). Cards keep com
 
 The order of the cards:
 1. **Guaranteed daily** points.
-2. **Wild cards** (default 2): due points that you prayed for longest ago.
-3. Points not prayed for 60 days or more (the hard limit).
-4. Then one card at a time:
-   - due, overdue, and urgent points, by score;
+2. **Urgent** points. While a point is urgent, it shows once every day, like a daily point.
+3. **Wild cards** (default 2): due points that you prayed for longest ago.
+4. Points not prayed for 60 days or more (the hard limit).
+5. Then one card at a time:
+   - due and overdue points, by score;
    - points you tapped **Later**, once each;
    - points that are not due yet, soonest first.
-5. When every point has had a turn, a new round starts. Guaranteed daily points do not come back the same day.
+6. When every point has had a turn, a new round starts. Daily and urgent points do not come back the same day.
 
 The score of a point:
 
-    score = (time since prayed / target gap) + urgent boost
+    score = time since prayed / target gap
 
 **Prayer time.** Tap **▶ Start** when you begin to pray and **❚❚ Pause** when you stop.
 The timer uses the clock, so it keeps counting when the phone locks.
@@ -40,7 +41,7 @@ You can change the target, wild cards, and hard limit in Settings.
 - **Updates.** Add dated notes to one point, so you do not need a new point each time.
   All updates stay on the card until you remove them. Remove asks: "Answered" (kept, and listed on the Answered tab) or "Delete".
 - **Urgent.** Tap "Urgent" on a card or on the point page. Choose how long: 7 days (default), 3 days, 2 weeks, 1 month,
-  another number of days, or "Until I remove it". An urgent point comes up every day until it ends.
+  another number of days, or "Until I remove it". An urgent point shows every day, right after the daily points, until it ends.
 
 ## Run it on your computer
 1. Install Node.js 20 or newer.

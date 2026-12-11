@@ -41,15 +41,9 @@ describe("ratio and score", () => {
     const p = pt({ cadenceDays: 1, daysAgo: 500 });
     expect(score(p, NOW, S)).toBe(S.ratioCap);
   });
-  it("adds the urgency boost only until it expires", () => {
-    const p = pt({ daysAgo: 0, urgentUntil: NOW + DAY });
-    expect(score(p, NOW, S)).toBe(S.urgencyBoost);
-    expect(score(p, NOW + 2 * DAY, S)).toBeLessThan(S.urgencyBoost);
-  });
-  it("keeps the urgency boost with no end date until it is removed", () => {
+  it("has no urgent boost (urgent points are picked like daily points instead)", () => {
     const p = pt({ daysAgo: 0, urgentNoEnd: true });
-    expect(score(p, NOW + 1000 * DAY, { ...S, ratioCap: 0 })).toBe(S.urgencyBoost);
-    expect(score({ ...p, urgentNoEnd: undefined }, NOW, S)).toBe(0);
+    expect(score(p, NOW, S)).toBe(0);
   });
   it("ignores old priority values (priority was removed)", () => {
     expect(score(pt({ daysAgo: 7, priority: 3 }), NOW, S)).toBeCloseTo(score(pt({ daysAgo: 7, priority: 1 }), NOW, S));
@@ -97,6 +91,22 @@ describe("dayStart (first cards of the day)", () => {
     const d = pt({ id: "d", daily: true, cadenceDays: 365, daysAgo: 1 });
     expect(dayStart([d], S, NOW)).toEqual(["d"]);
   });
+  it("puts urgent points right after the daily points, before wild cards", () => {
+    const d = pt({ id: "d", daily: true, daysAgo: 1 });
+    const due = pt({ id: "due", daysAgo: 10 });
+    const u1 = pt({ id: "u1", daysAgo: 1, urgentNoEnd: true }); // urgent, not due
+    const u2 = pt({ id: "u2", daysAgo: 3, urgentUntil: NOW + DAY });
+    expect(dayStart([due, u1, d, u2], S, NOW)).toEqual(["d", "u2", "u1", "due"]);
+  });
+  it("leaves out urgent points prayed today, and points whose urgent time has ended", () => {
+    const prayed = pt({ id: "prayed", lastPrayedAt: NOW - 1000, urgentNoEnd: true });
+    const ended = pt({ id: "ended", daysAgo: 1, urgentUntil: NOW - 1000 });
+    expect(dayStart([prayed, ended], S, NOW)).toEqual([]);
+  });
+  it("does not use an urgent point as a wild card or a hard-limit point too", () => {
+    const u = pt({ id: "u", cadenceDays: 365, daysAgo: 70, urgentNoEnd: true });
+    expect(dayStart([u], { ...S, neglectSlots: 2 }, NOW)).toEqual(["u"]);
+  });
   it("ignores old snooze dates (snooze was removed)", () => {
     const p = pt({ id: "snz", daysAgo: 99, snoozedUntil: NOW + DAY });
     expect(dayStart([p], S, NOW)).toContain("snz");
@@ -119,10 +129,15 @@ describe("nextCard (one card at a time)", () => {
     }
     expect(order).toEqual(["wl", "ml", "soon", "later"]);
   });
-  it("puts urgent points with the due ones, even when they are not due", () => {
+  it("never picks an urgent point (it shows once a day with the first cards, like a daily point)", () => {
     const due = pt({ id: "due", daysAgo: 8 });
-    const urgent = pt({ id: "urgent", daysAgo: 0, urgentNoEnd: true });
-    expect(nextCard([due, urgent], S, NOW, R0)).toBe("urgent");
+    const urgent = pt({ id: "urgent", daysAgo: 30, urgentNoEnd: true });
+    expect(nextCard([due, urgent], S, NOW, R0)).toBe("due");
+    expect(nextCard([urgent], S, NOW, R0)).toBeUndefined();
+  });
+  it("picks a point again when its urgent time has ended", () => {
+    const p = pt({ id: "p", daysAgo: 8, urgentUntil: NOW - 1000 });
+    expect(nextCard([p], S, NOW, R0)).toBe("p");
   });
   it("brings a Later point back after the due points, before not-yet-due points", () => {
     const a = pt({ id: "a", daysAgo: 20 });
@@ -200,6 +215,18 @@ describe("session (today's cards)", () => {
     // already prayed today: not added
     const prayedToday = { ...d, id: "d2", lastPrayedAt: NOW - 1000 };
     expect(addMissingDailies(s, [prayedToday], NOW)).toBe(s);
+  });
+  it("adds a point marked urgent after the day started, before the next card", () => {
+    const a = pt({ id: "a", daysAgo: 10 });
+    const b = pt({ id: "b", daysAgo: 1 });
+    let s = record(newDay([a, b], S, NOW), 0, "prayed");
+    s = addNext(s, [a, b], S, NOW);
+    expect(s.cards.map((c) => c.id)).toEqual(["a", "b"]);
+    const c = pt({ id: "c", daysAgo: 2, urgentNoEnd: true });
+    s = addMissingDailies(s, [a, b, c], NOW);
+    expect(s.cards.map((x) => x.id)).toEqual(["a", "c", "b"]);
+    // the card on screen was marked urgent but already prayed today: not added again
+    expect(addMissingDailies(s, [{ ...a, urgentNoEnd: true, lastPrayedAt: NOW - 1000 }], NOW)).toBe(s);
   });
   it("adds nothing when there are only daily points", () => {
     const s = newDay([pt({ id: "d", daily: true, daysAgo: 1 })], S, NOW);
