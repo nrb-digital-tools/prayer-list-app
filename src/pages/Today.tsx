@@ -134,6 +134,8 @@ export function Today({ go }: { go: Go }) {
   async function toggleTimer() {
     if (!session) return;
     const now = Date.now();
+    // On Start the verse and heading hide (focus mode), so start the card at the top of the screen.
+    if (!running) window.scrollTo(0, 0);
     await update(running ? pauseTimer(session, now) : startTimer(session, now));
   }
 
@@ -267,8 +269,12 @@ export function Today({ go }: { go: Go }) {
 
   return (
     <section>
-      {header}
-      <BackupBanner onRestored={restored} />
+      {/* Focus mode: while the timer runs, only the card, the bar, and the tabs show.
+          Hidden, not removed, so a banner you dismissed stays dismissed after Pause. */}
+      <div hidden={running}>
+        {header}
+        <BackupBanner onRestored={restored} />
+      </div>
       <div class="card">
         <div class="chips">
           {current.daily && <span class="chip">Daily</span>}
