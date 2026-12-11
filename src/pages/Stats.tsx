@@ -68,7 +68,7 @@ export function Stats() {
         </p>
         <BarChart data={data} label={TITLE[range]} />
         {!recorded && (
-          <p class="small muted">No time recorded yet. Minutes are counted while a card is open on the Today screen.</p>
+          <p class="small muted">No time recorded yet. Minutes are counted while a card is open on the Pray screen.</p>
         )}
         <button class="link" onClick={() => setTable(!table)}>{table ? "Hide table" : "Show as table"}</button>
         {table && (

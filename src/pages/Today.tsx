@@ -201,7 +201,7 @@ export function Today({ go }: { go: Go }) {
   const header = (
     <>
     <div class="row between">
-      <h1>Today</h1>
+      <h1>Pray</h1>
       {streak.current > 0 && (
         <span class={streak.prayedToday ? "streak" : "streak at-risk"} title="Days in a row with at least one prayer">
           🔥 {streak.current} {streak.current === 1 ? "day" : "days"}

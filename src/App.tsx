@@ -16,7 +16,7 @@ export type Route =
 export type Go = (r: Route) => void;
 
 const TABS: { tab: Tab; label: string; icon: string }[] = [
-  { tab: "today", label: "Today", icon: "🙏" },
+  { tab: "today", label: "Pray", icon: "🙏" },
   { tab: "points", label: "Points", icon: "📋" },
   { tab: "answered", label: "Answered", icon: "✅" },
   { tab: "stats", label: "Stats", icon: "📊" },
