@@ -127,8 +127,9 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .list-item { width: 100%; max-width: 100%; min-width: 0; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; white-space: normal; overflow-wrap: anywhere; }
 .list-title { font-weight: 600; }
 
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; }
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; background: var(--card);
+  display: flex; justify-content: center; background: var(--card);
   border-top: 1px solid var(--border);
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -210,9 +211,9 @@ section > h2 { margin: 18px 0 6px; }
 .verse figcaption { margin-top: 6px; text-align: right; font-size: 0.85rem; color: var(--muted); }
 .timer-hint { margin: 0 0 8px; color: var(--urgent); }
 
-/* Pray: minutes and Start / Pause in a bar fixed just above the tab bar (bottom is set in Today.tsx) */
+/* Pray: minutes and Start / Pause in a bar right on top of the tab bar (inside .dock, see App.tsx) */
 .timer-bar {
-  position: fixed; left: 0; right: 0; z-index: 5; background: var(--card); border-top: 1px solid var(--border);
+  background: var(--card); border-top: 1px solid var(--border);
   padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
 }
 .timer-bar .progress { max-width: 680px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; }

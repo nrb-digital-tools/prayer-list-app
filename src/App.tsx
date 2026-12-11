@@ -39,6 +39,9 @@ export function App() {
   return (
     <div class="shell">
       <main class="main">{body}</main>
+      {/* Fixed at the bottom. The Pray screen puts its Start / Pause bar in the slot, right on top of the tabs. */}
+      <div class="dock">
+      <div id="dock-slot" />
       <nav class="tabbar">
         {TABS.map((t) => (
           <button
@@ -51,6 +54,7 @@ export function App() {
           </button>
         ))}
       </nav>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { createPortal } from "preact/compat";
 import type { Go } from "../App";
 import {
   addUpdate,
@@ -50,7 +51,6 @@ export function Today({ go }: { go: Go }) {
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [, setTick] = useState(0);
-  const [tabbarHeight, setTabbarHeight] = useState(0);
 
   async function reloadPoints() {
     const [all, c, l, st] = await Promise.all([listPoints(), listCategories(), listLogs(), getSettings()]);
@@ -72,16 +72,6 @@ export function Today({ go }: { go: Go }) {
 
   useEffect(() => {
     load();
-  }, []);
-
-  // The Start / Pause bar sits just above the tab bar. The tab bar height changes with
-  // the screen (phone on its side, safe area), so measure it.
-  useEffect(() => {
-    const tabbar = document.querySelector(".tabbar");
-    if (!tabbar) return;
-    const ro = new ResizeObserver(() => setTabbarHeight(tabbar.getBoundingClientRect().height));
-    ro.observe(tabbar);
-    return () => ro.disconnect();
   }, []);
 
   const index = session ? currentIndex(session, (id) => points.get(id)?.status === "active") : -1;
@@ -338,7 +328,7 @@ export function Today({ go }: { go: Go }) {
       )}
       {/* Minutes and Start / Pause stay on screen while you scroll. The spacer keeps the bar off the last buttons. */}
       <div class="timer-spacer" />
-      <div class="timer-bar" style={{ bottom: `${tabbarHeight}px` }}>{progress}</div>
+      {createPortal(<div class="timer-bar">{progress}</div>, document.getElementById("dock-slot")!)}
     </section>
   );
 }
