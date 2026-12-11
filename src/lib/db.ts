@@ -126,6 +126,13 @@ export async function deleteUpdate(id: string): Promise<void> {
   await (await getDB()).delete("updates", id);
 }
 
+// Change the text of an update. Its date (createdAt) stays the same.
+export async function editUpdate(id: string, text: string): Promise<void> {
+  const db = await getDB();
+  const u = await db.get("updates", id);
+  if (u) await db.put("updates", { ...u, text, updatedAt: Date.now() });
+}
+
 // Mark an update answered (at = time), or not answered again (at = undefined).
 export async function setUpdateAnswered(id: string, at: number | undefined): Promise<void> {
   const db = await getDB();

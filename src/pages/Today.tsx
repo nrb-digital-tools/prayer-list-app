@@ -9,6 +9,7 @@ import {
   listPoints,
   listUpdates,
   deleteUpdate,
+  editUpdate,
   setUpdateAnswered,
   markPrayed,
   saveSession,
@@ -173,6 +174,10 @@ export function Today({ go }: { go: Go }) {
     await setUpdateAnswered(u.id, Date.now());
     setUpdates((list) => list.filter((x) => x.id !== u.id));
   }
+  async function editOne(u: PointUpdate, text: string) {
+    await editUpdate(u.id, text);
+    setUpdates((list) => list.map((x) => (x.id === u.id ? { ...x, text } : x)));
+  }
   async function deleteOne(u: PointUpdate) {
     await deleteUpdate(u.id);
     setUpdates((list) => list.filter((x) => x.id !== u.id));
@@ -295,7 +300,7 @@ export function Today({ go }: { go: Go }) {
             {/* All open updates, in a box that scrolls on its own when the list is long. */}
             <div class="updates-box">
               {updates.map((u) => (
-                <UpdateEntry key={u.id} update={u} onAnswered={() => answerUpdate(u)} onReopen={() => {}} onDelete={() => deleteOne(u)} />
+                <UpdateEntry key={u.id} update={u} onAnswered={() => answerUpdate(u)} onReopen={() => {}} onDelete={() => deleteOne(u)} onEdit={(text) => editOne(u, text)} />
               ))}
             </div>
           </div>

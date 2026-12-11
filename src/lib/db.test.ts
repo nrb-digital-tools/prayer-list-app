@@ -5,6 +5,7 @@ import {
   createPoint,
   deletePoint,
   deleteUpdate,
+  editUpdate,
   getPoint,
   listPoints,
   listAnsweredUpdates,
@@ -101,5 +102,18 @@ describe("answered updates", () => {
     await setUpdateAnswered(b.id, undefined);
     expect((await listAnsweredUpdates()).map((u) => u.id)).not.toContain(b.id);
     expect(await listUpdates(p.id)).toHaveLength(2);
+  });
+});
+
+describe("edit an update", () => {
+  it("changes the text and keeps the date", async () => {
+    const p = await createPoint({ title: "Edit me", cadenceDays: 7 });
+    const u = await addUpdate(p.id, "Old text");
+    await new Promise((r) => setTimeout(r, 5));
+    await editUpdate(u.id, "New text");
+    const [after] = await listUpdates(p.id);
+    expect(after.text).toBe("New text");
+    expect(after.createdAt).toBe(u.createdAt);
+    expect(after.updatedAt).toBeGreaterThan(u.updatedAt);
   });
 });

@@ -4,6 +4,7 @@ import {
   addUpdate,
   deletePoint,
   deleteUpdate,
+  editUpdate,
   getPoint,
   listCategories,
   listUpdates,
@@ -66,6 +67,7 @@ export function PointDetail({ id, back, go, from }: { id: string; back: () => vo
       onAnswered={async () => { await setUpdateAnswered(u.id, Date.now()); await load(); }}
       onReopen={async () => { await setUpdateAnswered(u.id, undefined); await load(); }}
       onDelete={async () => { await deleteUpdate(u.id); await load(); }}
+      onEdit={async (text) => { await editUpdate(u.id, text); await load(); }}
     />
   );
 
