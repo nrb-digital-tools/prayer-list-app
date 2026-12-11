@@ -16,6 +16,11 @@ export const VERSES: Verse[] = [
     ref: "Philippians 4:6",
     text: "Do not be anxious about anything, but in everything by prayer and supplication with thanksgiving let your requests be made known to God.",
   },
+  { ref: "Psalm 141:2", text: "Let my prayer be counted as incense before you, and the lifting up of my hands as the evening sacrifice!" },
+  {
+    ref: "Revelation 5:8",
+    text: "And when he had taken the scroll, the four living creatures and the twenty-four elders fell down before the Lamb, each holding a harp, and golden bowls full of incense, which are the prayers of the saints.",
+  },
 ];
 
 export const ESV_NOTICE =

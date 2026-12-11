@@ -15,8 +15,8 @@ describe("daily verse", () => {
       expect(verseForDay(morning + d * DAY)).toBe(VERSES[(i + d) % VERSES.length]);
     }
   });
-  it("has the four starting verses, each with text", () => {
-    expect(VERSES.map((v) => v.ref)).toEqual(["John 16:24", "John 15:7", "Romans 12:12", "Philippians 4:6"]);
+  it("has the six verses, each with text", () => {
+    expect(VERSES.map((v) => v.ref)).toEqual(["John 16:24", "John 15:7", "Romans 12:12", "Philippians 4:6", "Psalm 141:2", "Revelation 5:8"]);
     expect(VERSES.every((v) => v.text.length > 20)).toBe(true);
   });
 });
