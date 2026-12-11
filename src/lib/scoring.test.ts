@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { dayStart, isDue, lastPrayed, nextCard, nextDue, rawRatio, score, type Round } from "./scoring";
-import { addMissingDailies, addNext, cardSeconds, currentIndex, MAX_CARD_SECONDS, newDay, pauseTimer, record, resetCardTime, roundOf, startTimer, targetReached } from "./session";
+import { addMissingDailies, addNext, cardSeconds, currentIndex, goBack, MAX_CARD_SECONDS, newDay, pauseTimer, previousIndex, record, resetCardTime, returnToCurrent, roundOf, startTimer, targetReached } from "./session";
 import { minutesToday } from "./stats";
 import { DEFAULT_SETTINGS, type Point, type Settings } from "./types";
+import type { SessionSnapshot } from "./db";
 
 const DAY = 86_400_000;
 const NOW = 1_800_000_000_000;
@@ -292,5 +293,44 @@ describe("prayer timer (Start / Pause)", () => {
     const paused = resetCardTime(pauseTimer(startTimer(base, NOW), NOW + 60_000), NOW + 70_000);
     expect(paused.timerSince).toBeUndefined();
     expect(cardSeconds(paused, NOW + 999_000)).toBe(0);
+  });
+});
+
+describe("previous card", () => {
+  const active = () => true;
+  const day = (): SessionSnapshot => ({
+    version: 2,
+    startedAt: NOW,
+    roundStart: 0,
+    cards: [{ id: "a", result: "prayed" }, { id: "b", result: "later" }, { id: "c" }],
+  });
+  it("finds earlier cards with a result, one step at a time, skipping inactive points", () => {
+    const s = day();
+    expect(previousIndex(s, 2, active)).toBe(1);
+    expect(previousIndex(s, 1, active)).toBe(0);
+    expect(previousIndex(s, 0, active)).toBe(-1);
+    expect(previousIndex(s, 2, (id) => id !== "b")).toBe(0);
+  });
+  it("keeps the time of the card you left, and gives it back when you return", () => {
+    let s: SessionSnapshot = { ...day(), cardMs: 60_000, timerSince: NOW };
+    s = goBack(s, 1, NOW + 30_000); // 90 s on card c so far
+    expect(s.backTo).toBe(1);
+    expect(s.stashMs).toBe(90_000);
+    expect(cardSeconds(s, NOW + 40_000)).toBe(10); // the earlier card starts at 0, timer still running
+    s = goBack(s, 0, NOW + 40_000); // further back: card c's time stays stashed
+    expect(s.backTo).toBe(0);
+    expect(s.stashMs).toBe(90_000);
+    s = returnToCurrent(s, NOW + 50_000);
+    expect(s.backTo).toBeUndefined();
+    expect(s.stashMs).toBeUndefined();
+    expect(cardSeconds(s, NOW + 50_000)).toBe(90);
+    expect(s.timerSince).toBe(NOW + 50_000);
+  });
+  it("keeps a paused timer paused", () => {
+    let s = goBack({ ...day(), cardMs: 5_000 }, 1, NOW);
+    expect(s.timerSince).toBeUndefined();
+    s = returnToCurrent(s, NOW + 99_000);
+    expect(s.timerSince).toBeUndefined();
+    expect(cardSeconds(s, NOW + 99_000)).toBe(5);
   });
 });

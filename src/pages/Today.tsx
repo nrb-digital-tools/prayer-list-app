@@ -13,11 +13,12 @@ import {
   editUpdate,
   setUpdateAnswered,
   markPrayed,
+  addLogSeconds,
   saveSession,
   type SessionSnapshot,
   savePoint,
 } from "../lib/db";
-import { addMissingDailies, addNext, cardSeconds, currentIndex, newDay, pauseTimer, record, resetCardTime, startTimer, targetReached } from "../lib/session";
+import { addMissingDailies, addNext, cardSeconds, currentIndex, goBack, newDay, pauseTimer, previousIndex, record, resetCardTime, returnToCurrent, startTimer, targetReached } from "../lib/session";
 import { formatMinutes, minutesToday, streaks } from "../lib/stats";
 import { BackupBanner } from "../components/BackupBanner";
 import { UrgentControl } from "../components/UrgentControl";
@@ -31,6 +32,7 @@ import { DEFAULT_SETTINGS, type Category, type Point, type PointUpdate, type Pra
 // If no card is waiting, add the next one, unless today's time target is reached
 // (then the target screen shows, until you tap "Keep praying").
 function fill(snap: SessionSnapshot, all: Point[], settings: Settings, logs: PrayerLog[]): SessionSnapshot {
+  if (snap.backTo !== undefined) return snap; // an earlier card is on screen (previous card)
   const now = Date.now();
   const active = new Set(all.filter((p) => p.status === "active").map((p) => p.id));
   if (currentIndex(snap, (id) => active.has(id)) !== -1) return snap;
@@ -67,6 +69,8 @@ export function Today({ go }: { go: Go }) {
     let s = forceNewDay ? undefined : await getSession();
     if (!s || !sameLocalDay(s.startedAt, Date.now())) s = newDay(data.all, data.settings, Date.now());
     else s = addMissingDailies(s, data.all, Date.now());
+    // The earlier card shown again is no longer active (for example answered on its page): go back to the current card.
+    if (s.backTo !== undefined && data.all.find((p) => p.id === s!.cards[s!.backTo!]?.id)?.status !== "active") s = returnToCurrent(s, Date.now());
     await update(fill(s, data.all, data.settings, data.logs));
   }
 
@@ -74,8 +78,15 @@ export function Today({ go }: { go: Go }) {
     load();
   }, []);
 
-  const index = session ? currentIndex(session, (id) => points.get(id)?.status === "active") : -1;
-  const current = index >= 0 ? points.get(session!.cards[index].id) : undefined;
+  const isActive = (id: string) => points.get(id)?.status === "active";
+  const index = session ? currentIndex(session, isActive) : -1;
+  // Previous card: an earlier card shown again. Otherwise the current card.
+  const backTo = session?.backTo;
+  const revisiting = backTo !== undefined;
+  const shownIndex = revisiting ? backTo : index;
+  const current = shownIndex >= 0 ? points.get(session!.cards[shownIndex].id) : undefined;
+  const earlierResult = revisiting ? session!.cards[backTo].result : undefined;
+  const prevIndex = session ? previousIndex(session, revisiting ? backTo : index >= 0 ? index : session.cards.length, isActive) : -1;
 
   // Prayer time for the card on screen, from the Start / Pause timer.
   const elapsedSeconds = () => (session ? cardSeconds(session, Date.now()) : 0);
@@ -93,7 +104,7 @@ export function Today({ go }: { go: Go }) {
     setNote("");
     // Only open updates show on the card. Answered ones are kept on the point page and the Answered tab.
     if (current) listUpdates(current.id).then((u) => setUpdates(u.filter((x) => !x.answeredAt)));
-  }, [index, current?.id]);
+  }, [shownIndex, current?.id]);
 
   async function update(next: SessionSnapshot) {
     setSession(next);
@@ -116,6 +127,18 @@ export function Today({ go }: { go: Go }) {
   async function finish(result: "prayed" | "later") {
     if (!session || !current) return;
     const now = Date.now();
+    if (revisiting) {
+      // An earlier card shown again. Prayed does not count a second prayer: if the card was prayed,
+      // its new time goes to that prayer. A card you tapped Later for is now prayed. Then back to the current card.
+      if (result === "prayed") {
+        if (earlierResult === "prayed") await addLogSeconds(current.id, cardSeconds(session, now));
+        else await markPrayed(current.id, now, cardSeconds(session, now));
+      }
+      const data = await reloadPoints();
+      const next = result === "prayed" ? record(session, backTo, "prayed") : session;
+      await update(fill(returnToCurrent(next, now), data.all, data.settings, data.logs));
+      return;
+    }
     // Only Prayed cards keep their time. The next card starts at 0 (the timer keeps running if it was).
     if (result === "prayed") await markPrayed(current.id, now, cardSeconds(session, now));
     const data = await reloadPoints();
@@ -123,6 +146,18 @@ export function Today({ go }: { go: Go }) {
   }
   const prayed = () => once(() => finish("prayed"));
   const later = () => once(() => finish("later"));
+
+  // Previous card: show the card before the one on screen (tap again to go further back).
+  async function previous() {
+    if (!session || prevIndex < 0) return;
+    window.scrollTo(0, 0);
+    await update(goBack(session, prevIndex, Date.now()));
+  }
+  async function backToCurrent() {
+    if (!session) return;
+    const data = await reloadPoints();
+    await update(fill(returnToCurrent(session, Date.now()), data.all, data.settings, data.logs));
+  }
 
   // After the target: one more card at a time, until you stop. It never runs out (it starts new rounds).
   async function keepPraying() {
@@ -223,6 +258,11 @@ export function Today({ go }: { go: Go }) {
     </>
   );
 
+  // Previous card: go back through today's cards, one card per tap.
+  const previousLink = prevIndex >= 0 && (
+    <button class="link previous" onClick={() => once(previous)}>← Previous card</button>
+  );
+
   if (!current) {
     const reached = targetReached(minutesToday(logs, Date.now()), settings);
     const noPoints = points.size === 0;
@@ -262,12 +302,18 @@ export function Today({ go }: { go: Go }) {
             )}
           </div>
         )}
+        {previousLink}
       </section>
     );
   }
 
   const urgent = urgentLabel(current, Date.now());
   const item = currentItem(current);
+  // An earlier prayed card: its list has moved on, so show the item from that prayer.
+  const prayedItem =
+    revisiting && earlierResult === "prayed" && item
+      ? [...logs].filter((l) => l.pointId === current.id).sort((a, b) => b.prayedAt - a.prayedAt)[0]?.item
+      : undefined;
 
   return (
     <section>
@@ -282,14 +328,24 @@ export function Today({ go }: { go: Go }) {
           {current.daily && <span class="chip">Daily</span>}
           {cat && <span class="chip">{cat.name}</span>}
           {urgent && <span class="chip urgent">{urgent}</span>}
+          {revisiting && <span class="chip earlier">Earlier today · {earlierResult === "prayed" ? "prayed" : "later"}</span>}
         </div>
         <h2 class="point-title">{current.title}</h2>
         {!running && <p class="small muted timer-hint">Timer paused. Tap Start praying to count your prayer time.</p>}
+        {revisiting && earlierResult === "prayed" && (
+          <p class="small muted">You prayed for this earlier today. Prayed adds this time to that prayer. It does not count twice.</p>
+        )}
         {current.details && <p class="details">{current.details}</p>}
-        {item && (
+        {item && prayedItem === undefined && (
           <div class="item-box">
             <div class="small muted">Today's item · {item.index + 1} of {item.total}</div>
             <p class="item-text">{item.text}</p>
+          </div>
+        )}
+        {prayedItem !== undefined && (
+          <div class="item-box">
+            <div class="small muted">Item you prayed for</div>
+            <p class="item-text">{prayedItem}</p>
           </div>
         )}
         {updates.length > 0 && (
@@ -324,14 +380,18 @@ export function Today({ go }: { go: Go }) {
         ) : (
           <div class="row wrap">
             <button class="primary big-btn" onClick={prayed}>Prayed ✓</button>
-            <button onClick={later}>Later</button>
+            {!revisiting && <button onClick={later}>Later</button>}
             <button onClick={() => setAdding(true)}>+ Update</button>
             <UrgentControl point={current} save={saveCurrent} />
             <button onClick={() => go({ page: "detail", id: current.id, from: "today" })}>Open</button>
           </div>
         )}
       </div>
-      {session.keepGoing && (
+      {revisiting && (
+        <button class="back-current" onClick={() => once(backToCurrent)}>Back to current card →</button>
+      )}
+      {previousLink}
+      {session.keepGoing && !revisiting && (
         <button class="link" onClick={stop}>Stop for now</button>
       )}
       {/* Minutes and Start / Pause stay on screen while you scroll. The spacer keeps the bar off the last buttons. */}

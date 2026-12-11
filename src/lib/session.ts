@@ -79,3 +79,28 @@ export function pauseTimer(snap: SessionSnapshot, now: number): SessionSnapshot 
 export function resetCardTime(snap: SessionSnapshot, now: number): SessionSnapshot {
   return { ...snap, cardMs: 0, timerSince: snap.timerSince !== undefined ? now : undefined };
 }
+
+// ---- Previous card ----
+
+// The nearest card before index `from` that has a result and whose point is still active. -1 if none.
+export function previousIndex(snap: SessionSnapshot, from: number, isActive: (id: string) => boolean): number {
+  for (let i = from - 1; i >= 0; i--) if (snap.cards[i].result && isActive(snap.cards[i].id)) return i;
+  return -1;
+}
+
+// Time on the card on screen so far, not capped.
+function msSoFar(snap: SessionSnapshot, now: number): number {
+  return (snap.cardMs ?? 0) + (snap.timerSince !== undefined ? Math.max(0, now - snap.timerSince) : 0);
+}
+
+// Show the earlier card at index `to`. On the first step back, keep the time of the card you left.
+// The earlier card starts at 0. A running timer keeps running; a paused one stays paused.
+export function goBack(snap: SessionSnapshot, to: number, now: number): SessionSnapshot {
+  const stashMs = snap.backTo === undefined ? msSoFar(snap, now) : snap.stashMs;
+  return { ...snap, backTo: to, stashMs, cardMs: 0, timerSince: snap.timerSince !== undefined ? now : undefined };
+}
+
+// Back to the card you left, with its time. Time on the earlier card is dropped here (Prayed saves it first).
+export function returnToCurrent(snap: SessionSnapshot, now: number): SessionSnapshot {
+  return { ...snap, backTo: undefined, stashMs: undefined, cardMs: snap.stashMs ?? 0, timerSince: snap.timerSince !== undefined ? now : undefined };
+}

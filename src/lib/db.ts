@@ -93,6 +93,15 @@ export async function markPrayed(id: string, at = Date.now(), seconds?: number):
   await tx.done;
 }
 
+// Praying a card again (previous card): add the time to the newest prayer of that point.
+// No new prayer: the last-prayed date and the list item stay as they are.
+export async function addLogSeconds(pointId: string, seconds: number): Promise<void> {
+  const db = await getDB();
+  const logs = await db.getAllFromIndex("logs", "by-point", pointId);
+  const last = logs.sort((a, b) => b.prayedAt - a.prayedAt)[0];
+  if (last) await db.put("logs", { ...last, seconds: (last.seconds ?? 0) + seconds, updatedAt: Date.now() });
+}
+
 export async function listLogs(): Promise<PrayerLog[]> {
   return (await getDB()).getAll("logs");
 }
@@ -209,6 +218,9 @@ export interface SessionSnapshot {
   // Prayer timer (Start / Pause). It uses the clock, so it keeps counting when the phone locks or the app closes.
   timerSince?: number; // running since this time; empty when paused
   cardMs?: number; // time already counted for the card on screen (from earlier runs)
+  // Previous card: the index of the earlier card shown again, and the time of the card you left (given back when you return).
+  backTo?: number;
+  stashMs?: number;
 }
 
 // Returns undefined for a session saved by an older version (it is rebuilt).

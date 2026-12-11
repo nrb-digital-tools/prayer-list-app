@@ -228,3 +228,8 @@ section > h2 { margin: 18px 0 6px; }
 .updates-box { max-height: 35dvh; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; margin-top: 4px; }
 .edit-update { margin-top: 6px; gap: 8px; }
 .edit-update button { padding: 8px 12px; min-height: 40px; font-size: 0.95rem; }
+
+/* Previous card: an earlier card shown again */
+.chip.earlier { color: var(--sky); border-color: var(--sky); }
+.back-current { width: 100%; margin-bottom: 8px; }
+button.link.previous { display: block; }

@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import {
   addCategory,
+  addLogSeconds,
   addUpdate,
   createPoint,
   deletePoint,
@@ -11,6 +12,7 @@ import {
   listPoints,
   listAnsweredUpdates,
   listCategories,
+  listLogs,
   listUpdates,
   setUpdateAnswered,
   markAnswered,
@@ -119,6 +121,21 @@ describe("a new update makes the point due", () => {
     await new Promise((r) => setTimeout(r, 5));
     await editUpdate(u.id, "News, fixed");
     expect((await getPoint(p.id))!.lastUpdateAt).toBe(u.createdAt);
+  });
+});
+
+describe("praying a card again (previous card)", () => {
+  it("adds the time to the newest prayer of that point, with no new prayer", async () => {
+    const p = await createPoint({ title: "Again", cadenceDays: 7, items: ["A", "B"], itemIndex: 0 });
+    await markPrayed(p.id, Date.now() - 5000, 60);
+    await markPrayed(p.id, Date.now(), 120);
+    const before = (await getPoint(p.id))!;
+    await addLogSeconds(p.id, 45);
+    const logs = (await listLogs()).filter((l) => l.pointId === p.id).sort((a, b) => a.prayedAt - b.prayedAt);
+    expect(logs.map((l) => l.seconds)).toEqual([60, 165]);
+    const after = (await getPoint(p.id))!;
+    expect(after.lastPrayedAt).toBe(before.lastPrayedAt);
+    expect(after.itemIndex).toBe(before.itemIndex);
   });
 });
 

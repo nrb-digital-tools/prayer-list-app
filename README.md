@@ -40,6 +40,9 @@ You can change the target, wild cards, and hard limit in Settings.
 - **Stats and streak.** Minutes per day, week, and month, and a daily streak. Open Stats from Settings, or tap the 🔥 streak on the Pray screen. Minutes come from the Start / Pause timer (up to 30 min per card).
 - **Updates.** Add dated notes to one point, so you do not need a new point each time.
   All updates stay on the card until you remove them. Remove asks: "Answered" (kept, and listed on the Answered tab) or "Delete".
+  A new update makes the point due at once, as if a full goal gap has passed. Editing an update does not.
+- **Previous card.** Tap "← Previous card" to show an earlier card from today again. Tap it again to go further back.
+  Prayed on a card you already prayed adds the new time to that prayer; it does not count twice. "Back to current card" returns.
 - **Urgent.** Tap "Urgent" on a card or on the point page. Choose how long: 7 days (default), 3 days, 2 weeks, 1 month,
   another number of days, or "Until I remove it". An urgent point shows every day, right after the daily points, until it ends.
 
