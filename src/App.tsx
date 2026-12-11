@@ -1,4 +1,6 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { getSession, saveSession } from "./lib/db";
+import { markHidden } from "./lib/session";
 import { Today } from "./pages/Today";
 import { Points } from "./pages/Points";
 import { PointDetail } from "./pages/PointDetail";
@@ -26,6 +28,18 @@ const TABS: { tab: Tab; label: string; icon: string }[] = [
 export function App() {
   const [route, setRoute] = useState<Route>({ page: "tab", tab: "today" });
   const activeTab: Tab = route.page === "tab" ? route.tab : route.from;
+
+  // When the app goes to the background with the timer running, remember the time (from any screen).
+  // When you come back after a while, the Pray screen asks how much of that time to count.
+  useEffect(() => {
+    const onChange = async () => {
+      if (document.visibilityState !== "hidden") return;
+      const s = await getSession();
+      if (s) await saveSession(markHidden(s, Date.now()));
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
 
   let body;
   if (route.page === "detail") body = <PointDetail id={route.id} back={() => setRoute({ page: "tab", tab: route.from })} go={setRoute} from={route.from} />;

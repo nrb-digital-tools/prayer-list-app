@@ -20,7 +20,7 @@ import {
   type SessionSnapshot,
   savePoint,
 } from "../lib/db";
-import { addMissingDailies, addNext, cardSeconds, currentIndex, goBack, newDay, pauseTimer, previousIndex, record, resetCardTime, returnToCurrent, startTimer, targetReached } from "../lib/session";
+import { addMissingDailies, addNext, cardSeconds, currentIndex, goBack, markBack, MAX_CARD_SECONDS, newDay, pauseTimer, previousIndex, record, resetCardTime, resolveAway, returnToCurrent, startTimer, targetReached } from "../lib/session";
 import { formatMinutes, minutesToday, streaks } from "../lib/stats";
 import { BackupBanner } from "../components/BackupBanner";
 import { UrgentControl } from "../components/UrgentControl";
@@ -56,6 +56,7 @@ export function Today({ go }: { go: Go }) {
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [, setTick] = useState(0);
+  const [awayKeep, setAwayKeep] = useState("10"); // minutes typed in the "away" question
 
   async function reloadPoints() {
     const [all, c, l, st, tm] = await Promise.all([listPoints(), listCategories(), listLogs(), getSettings(), listTime()]);
@@ -72,7 +73,7 @@ export function Today({ go }: { go: Go }) {
     const data = await reloadPoints();
     let s = forceNewDay ? undefined : await getSession();
     if (!s || !sameLocalDay(s.startedAt, Date.now())) s = newDay(data.all, data.settings, Date.now());
-    else s = addMissingDailies(s, data.all, Date.now());
+    else s = markBack(addMissingDailies(s, data.all, Date.now()), Date.now()); // back from the background: see markBack
     // The earlier card shown again is no longer active (for example answered on its page): go back to the current card.
     if (s.backTo !== undefined && data.all.find((p) => p.id === s!.cards[s!.backTo!]?.id)?.status !== "active") s = returnToCurrent(s, Date.now());
     await update(fill(s, data.all, data.settings, data.logs, data.time));
@@ -80,6 +81,10 @@ export function Today({ go }: { go: Go }) {
 
   useEffect(() => {
     load();
+    // Coming back to the app: reload, so the time away (saved by App.tsx) is seen.
+    const onChange = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
   }, []);
 
   const isActive = (id: string) => points.get(id)?.status === "active";
@@ -275,6 +280,29 @@ export function Today({ go }: { go: Go }) {
     </>
   );
 
+  // Away with the timer running: ask how much of that time to count (all, none, or some minutes).
+  const awayMs = session?.away;
+  async function answerAway(keepMs: number) {
+    if (!session) return;
+    await update(resolveAway(session, Date.now(), keepMs));
+    setAwayKeep("10");
+  }
+  const awayPrompt = awayMs !== undefined && (
+    <div class="away-overlay" role="dialog" aria-modal="true" aria-labelledby="away-title">
+      <div class="card stack">
+        <h2 id="away-title">Welcome back</h2>
+        <p>The timer kept running while the app was away for {formatMinutes(awayMs / 60_000)}. How much of that time were you praying?</p>
+        <button class="primary" onClick={() => once(() => answerAway(awayMs))}>All {formatMinutes(awayMs / 60_000)}</button>
+        <button onClick={() => once(() => answerAway(0))}>None (count only until I left)</button>
+        <div class="row">
+          <input class="grow" type="number" min={0} inputMode="numeric" aria-label="Minutes to count" value={awayKeep} onInput={(e) => setAwayKeep((e.target as HTMLInputElement).value)} />
+          <button onClick={() => once(() => answerAway(Math.max(0, Number(awayKeep) || 0) * 60_000))}>Count {Math.max(0, Number(awayKeep) || 0)} min</button>
+        </div>
+        <p class="small muted">One card counts at most {MAX_CARD_SECONDS / 60} minutes.</p>
+      </div>
+    </div>
+  );
+
   // Previous card: go back through today's cards, one card per tap.
   const previousLink = prevIndex >= 0 && (
     <button class="link previous" onClick={() => once(previous)}>← Previous card</button>
@@ -320,6 +348,7 @@ export function Today({ go }: { go: Go }) {
           </div>
         )}
         {previousLink}
+        {awayPrompt}
       </section>
     );
   }
@@ -408,6 +437,7 @@ export function Today({ go }: { go: Go }) {
         <button class="back-current" onClick={() => once(backToCurrent)}>Back to current card →</button>
       )}
       {previousLink}
+      {awayPrompt}
       {session.keepGoing && !revisiting && (
         <button class="link" onClick={stop}>Stop for now</button>
       )}

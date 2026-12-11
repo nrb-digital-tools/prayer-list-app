@@ -249,6 +249,9 @@ export interface SessionSnapshot {
   // Previous card: the index of the earlier card shown again, and the time of the card you left (given back when you return).
   backTo?: number;
   stashMs?: number;
+  // Away with the timer running: when the app went to the background, and (after you come back) how long it was away.
+  hiddenAt?: number;
+  away?: number;
 }
 
 // Returns undefined for a session saved by an older version (it is rebuilt).

@@ -27,6 +27,9 @@ The score of a point:
 **Prayer time.** Tap **▶ Start** when you begin to pray and **❚❚ Pause** when you stop.
 The timer uses the clock, so it keeps counting when the phone locks.
 All timer time counts, also on cards you tap **Later**, at most 30 minutes per card.
+If the app was away (in the background or closed) for over 10 minutes with the timer running, it asks when you come back:
+count all of that time, none of it, or a number of minutes you choose.
+Forgot to pause? In Stats, **Fix minutes** sets the minutes of any day, today too.
 
 When you reach the target, you can tap **Keep praying**. It goes on with the same order and never runs out.
 You can change the target, wild cards, and hard limit in Settings.

@@ -104,3 +104,34 @@ export function goBack(snap: SessionSnapshot, to: number, now: number): SessionS
 export function returnToCurrent(snap: SessionSnapshot, now: number): SessionSnapshot {
   return { ...snap, backTo: undefined, stashMs: undefined, cardMs: snap.stashMs ?? 0, timerSince: snap.timerSince !== undefined ? now : undefined };
 }
+
+// ---- Away with the timer running (ask when you come back) ----
+
+// Ask only when the app was away (in the background or closed) for longer than this.
+export const AWAY_ASK_MS = 10 * 60_000;
+
+// The app went to the background. Remember when, if the timer runs (the first time counts).
+export function markHidden(snap: SessionSnapshot, now: number): SessionSnapshot {
+  if (snap.timerSince === undefined || snap.hiddenAt !== undefined) return snap;
+  return { ...snap, hiddenAt: now };
+}
+
+// The app is back. A short time away is simply kept. A long one is saved in `away`, so the screen can ask.
+export function markBack(snap: SessionSnapshot, now: number): SessionSnapshot {
+  if (snap.hiddenAt === undefined) return snap;
+  const away = Math.max(0, now - snap.hiddenAt);
+  if (snap.timerSince === undefined || away <= AWAY_ASK_MS) return { ...snap, hiddenAt: undefined };
+  return { ...snap, hiddenAt: undefined, away };
+}
+
+// Your answer: keep `keepMs` of the time away (all of it, none, or some). The rest comes off the card on screen.
+export function resolveAway(snap: SessionSnapshot, now: number, keepMs: number): SessionSnapshot {
+  const away = snap.away ?? 0;
+  const drop = away - Math.min(Math.max(0, keepMs), away);
+  return {
+    ...snap,
+    away: undefined,
+    cardMs: Math.max(0, msSoFar(snap, now) - drop),
+    timerSince: snap.timerSince !== undefined ? now : undefined,
+  };
+}

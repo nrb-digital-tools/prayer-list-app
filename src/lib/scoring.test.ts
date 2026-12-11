@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayStart, isDue, lastPrayed, nextCard, nextDue, rawRatio, score, type Round } from "./scoring";
-import { addMissingDailies, addNext, cardSeconds, currentIndex, goBack, MAX_CARD_SECONDS, newDay, pauseTimer, previousIndex, record, resetCardTime, returnToCurrent, roundOf, startTimer, targetReached } from "./session";
+import { addMissingDailies, addNext, AWAY_ASK_MS, cardSeconds, currentIndex, goBack, markBack, markHidden, resolveAway, MAX_CARD_SECONDS, newDay, pauseTimer, previousIndex, record, resetCardTime, returnToCurrent, roundOf, startTimer, targetReached } from "./session";
 import { minutesToday } from "./stats";
 import { DEFAULT_SETTINGS, type Point, type Settings } from "./types";
 import type { SessionSnapshot } from "./db";
@@ -332,5 +332,38 @@ describe("previous card", () => {
     s = returnToCurrent(s, NOW + 99_000);
     expect(s.timerSince).toBeUndefined();
     expect(cardSeconds(s, NOW + 99_000)).toBe(5);
+  });
+});
+
+describe("away with the timer running (ask when I come back)", () => {
+  const MIN = 60_000;
+  const base = (): SessionSnapshot => ({ version: 2, startedAt: NOW, roundStart: 0, cards: [{ id: "a" }], cardMs: 2 * MIN, timerSince: NOW });
+  it("remembers when the app went away, only while the timer runs", () => {
+    expect(markHidden(base(), NOW + MIN).hiddenAt).toBe(NOW + MIN);
+    const paused = { ...base(), timerSince: undefined };
+    expect(markHidden(paused, NOW + MIN)).toBe(paused);
+    const twice = markHidden(markHidden(base(), NOW + MIN), NOW + 2 * MIN);
+    expect(twice.hiddenAt).toBe(NOW + MIN); // the first time counts
+  });
+  it("asks only after more than 10 minutes away", () => {
+    const hidden = markHidden(base(), NOW + MIN);
+    const short = markBack(hidden, NOW + MIN + AWAY_ASK_MS - 1000);
+    expect(short.hiddenAt).toBeUndefined();
+    expect(short.away).toBeUndefined();
+    const long = markBack(hidden, NOW + MIN + 25 * MIN);
+    expect(long.hiddenAt).toBeUndefined();
+    expect(long.away).toBe(25 * MIN);
+  });
+  it("keeps all, none, or some of the time away", () => {
+    // 2 min before, 1 min on the card, then 25 min away: 28 min on the card so far.
+    const back = markBack(markHidden(base(), NOW + MIN), NOW + 26 * MIN);
+    const at = NOW + 26 * MIN;
+    expect(cardSeconds(back, at)).toBe(28 * 60);
+    const all = resolveAway(back, at, 25 * MIN);
+    expect(cardSeconds(all, at)).toBe(28 * 60);
+    expect(all.away).toBeUndefined();
+    expect(all.timerSince).toBe(at); // still running
+    expect(cardSeconds(resolveAway(back, at, 0), at)).toBe(3 * 60);
+    expect(cardSeconds(resolveAway(back, at, 10 * MIN), at)).toBe(13 * 60);
   });
 });
