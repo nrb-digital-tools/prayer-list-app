@@ -6,6 +6,9 @@ import { isUrgent, lastPrayed } from "../lib/scoring";
 import { currentItem } from "../lib/items";
 import type { Category, Point } from "../lib/types";
 
+// Select value for "Uncategorized". Category ids are random, so this cannot clash with one.
+const NONE = "none";
+
 export function Points({ go }: { go: Go }) {
   const [points, setPoints] = useState<Point[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
@@ -21,7 +24,8 @@ export function Points({ go }: { go: Go }) {
   const needle = q.trim().toLowerCase();
   const shown = points
     .filter((p) => (showArchived ? p.status === "archived" : p.status === "active"))
-    .filter((p) => !cat || p.categoryId === cat)
+    // Uncategorized: no category, or a category that no longer exists.
+    .filter((p) => !cat || (cat === NONE ? !cats.some((c) => c.id === p.categoryId) : p.categoryId === cat))
     .filter((p) => !needle || `${p.title} ${p.details ?? ""}`.toLowerCase().includes(needle))
     .sort((a, b) => lastPrayed(a) - lastPrayed(b));
 
@@ -35,6 +39,7 @@ export function Points({ go }: { go: Go }) {
       <div class="row wrap">
         <select value={cat} onChange={(e) => setCat((e.target as HTMLSelectElement).value)}>
           <option value="">All categories</option>
+          <option value={NONE}>Uncategorized</option>
           {cats.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
