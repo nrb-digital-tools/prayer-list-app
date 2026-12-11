@@ -4,6 +4,7 @@ import {
   addCategory,
   addLogSeconds,
   addTime,
+  fixDayMinutes,
   listTime,
   addUpdate,
   createPoint,
@@ -185,5 +186,27 @@ describe("time not on a Prayed card", () => {
     const all = await listTime();
     expect(all.length).toBe(before + 1);
     expect(all.find((t) => t.at === 1234)?.seconds).toBe(75);
+  });
+});
+
+describe("fix the minutes of a day (Stats)", () => {
+  it("sets a day to the minutes you type, up or down, and leaves prayers and other days alone", async () => {
+    const { buckets, minutesToday } = await import("./stats");
+    const p = await createPoint({ title: "Fix", cadenceDays: 7 });
+    const now = Date.now();
+    const yesterday = now - 86_400_000;
+    await markPrayed(p.id, now, 3600); // 60 min today, as if the timer was left running
+    await addTime(600, yesterday);
+    const mins = async (at: number) => minutesToday(await listLogs(), at, await listTime());
+    const before = { today: await mins(now), yesterday: await mins(yesterday) };
+    await fixDayMinutes(now, before.today - 50); // take 50 minutes off today
+    expect(await mins(now)).toBeCloseTo(before.today - 50, 5);
+    expect(await mins(yesterday)).toBeCloseTo(before.yesterday, 5);
+    await fixDayMinutes(yesterday, before.yesterday + 5);
+    expect(await mins(yesterday)).toBeCloseTo(before.yesterday + 5, 5);
+    await fixDayMinutes(now, 0);
+    expect(await mins(now)).toBeCloseTo(0, 5);
+    const prayers = buckets(await listLogs(), "day", now, 1)[0].prayers;
+    expect(prayers).toBeGreaterThan(0); // the prayer still counts
   });
 });

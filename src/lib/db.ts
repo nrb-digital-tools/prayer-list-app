@@ -9,6 +9,7 @@ import {
   type TimeEntry,
 } from "./types";
 import { currentItem } from "./items";
+import { minutesToday } from "./stats";
 
 interface PrayerDB extends DBSchema {
   points: { key: string; value: Point; indexes: { "by-status": string } };
@@ -120,6 +121,17 @@ export async function addTime(seconds: number, at = Date.now()): Promise<void> {
 
 export async function listTime(): Promise<TimeEntry[]> {
   return (await getDB()).getAll("time");
+}
+
+// Fix in Stats: set the minutes of one day (for example, when the timer was left running).
+// Adds one entry (plus or minus) for the difference. Prayers and other days do not change.
+export async function fixDayMinutes(day: number, minutes: number): Promise<void> {
+  const db = await getDB();
+  const current = minutesToday(await db.getAll("logs"), day, await db.getAll("time"));
+  const seconds = Math.round((Math.max(0, minutes) - current) * 60);
+  if (seconds === 0) return;
+  const at = new Date(day).setHours(0, 0, 0, 0);
+  await db.put("time", { id: newId(), at, seconds, updatedAt: Date.now() });
 }
 
 export async function markAnswered(id: string): Promise<void> {
