@@ -61,7 +61,7 @@ It takes about 2 minutes. The repo setting Settings > Pages > Source must be "Gi
 ## Keep your data safe
 - Your data is only on your phone. Deleting the Home Screen icon can erase it.
 - The app reminds you to back up when your last backup is over 7 days old.
-- Tap "Back up now". Choose "Save to Files" (iCloud Drive is a good place). The file is always `prayer-backup.json`, so choose "Replace" to keep only the newest backup.
+- Tap "Back up now". Choose "Save to Files" (iCloud Drive is a good place). The file name has the date, for example `prayer-backup-2026-12-11.json`. Delete old backups in Files now and then.
 - To restore, use "Restore from backup" on the Pray screen (when empty) or in Settings.
 
 ## Scripture

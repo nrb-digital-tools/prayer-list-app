@@ -93,8 +93,8 @@ export async function isEmpty(): Promise<boolean> {
 // Share the backup file (iPhone: choose "Save to Files"). Falls back to a download.
 export async function shareBackup(): Promise<"shared" | "downloaded" | "cancelled"> {
   const data = await exportBackup();
-  // Always the same name, so a new backup can replace the old one in Files. The date is inside the file.
-  const name = "prayer-backup.json";
+  // Dated name with the local date (en-CA gives YYYY-MM-DD). iPhone Files never replaces a file with the same name.
+  const name = `prayer-backup-${new Date().toLocaleDateString("en-CA")}.json`;
   const file = new File([JSON.stringify(data, null, 2)], name, { type: "application/json" });
   if (navigator.canShare?.({ files: [file] })) {
     try {
