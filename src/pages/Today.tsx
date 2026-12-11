@@ -7,6 +7,8 @@ import {
   getSettings,
   listCategories,
   listLogs,
+  listTime,
+  addTime,
   listPoints,
   listUpdates,
   deleteUpdate,
@@ -27,17 +29,17 @@ import { urgentLabel } from "../lib/urgent";
 import { verseForDay } from "../lib/verses";
 import { currentItem } from "../lib/items";
 import { cadenceLabel, lastPrayedLabel, sameLocalDay } from "../lib/format";
-import { DEFAULT_SETTINGS, type Category, type Point, type PointUpdate, type PrayerLog, type Settings } from "../lib/types";
+import { DEFAULT_SETTINGS, type Category, type Point, type PointUpdate, type PrayerLog, type Settings, type TimeEntry } from "../lib/types";
 
 // If no card is waiting, add the next one, unless today's time target is reached
 // (then the target screen shows, until you tap "Keep praying").
-function fill(snap: SessionSnapshot, all: Point[], settings: Settings, logs: PrayerLog[]): SessionSnapshot {
+function fill(snap: SessionSnapshot, all: Point[], settings: Settings, logs: PrayerLog[], time: TimeEntry[]): SessionSnapshot {
   if (snap.backTo !== undefined) return snap; // an earlier card is on screen (previous card)
   const now = Date.now();
   const active = new Set(all.filter((p) => p.status === "active").map((p) => p.id));
   if (currentIndex(snap, (id) => active.has(id)) !== -1) return snap;
   let next = snap;
-  if (snap.keepGoing || !targetReached(minutesToday(logs, now), settings)) next = addNext(snap, all, settings, now);
+  if (snap.keepGoing || !targetReached(minutesToday(logs, now, time), settings)) next = addNext(snap, all, settings, now);
   // No card left (target reached, or nothing to show): pause the timer, so waiting time does not count.
   if (currentIndex(next, (id) => active.has(id)) === -1) next = { ...pauseTimer(next, now), cardMs: 0 };
   return next;
@@ -48,6 +50,7 @@ export function Today({ go }: { go: Go }) {
   const [points, setPoints] = useState<Map<string, Point>>(new Map());
   const [cats, setCats] = useState<Category[]>([]);
   const [logs, setLogs] = useState<PrayerLog[]>([]);
+  const [time, setTime] = useState<TimeEntry[]>([]);
   const [updates, setUpdates] = useState<PointUpdate[]>([]);
   const [note, setNote] = useState("");
   const [adding, setAdding] = useState(false);
@@ -55,12 +58,13 @@ export function Today({ go }: { go: Go }) {
   const [, setTick] = useState(0);
 
   async function reloadPoints() {
-    const [all, c, l, st] = await Promise.all([listPoints(), listCategories(), listLogs(), getSettings()]);
+    const [all, c, l, st, tm] = await Promise.all([listPoints(), listCategories(), listLogs(), getSettings(), listTime()]);
     setPoints(new Map(all.map((p) => [p.id, p])));
     setCats(c);
     setLogs(l);
+    setTime(tm);
     setSettings(st);
-    return { all, logs: l, settings: st };
+    return { all, logs: l, settings: st, time: tm };
   }
 
   // Start (or continue) today's cards. A session from an earlier day, or from an older app version, starts over.
@@ -71,7 +75,7 @@ export function Today({ go }: { go: Go }) {
     else s = addMissingDailies(s, data.all, Date.now());
     // The earlier card shown again is no longer active (for example answered on its page): go back to the current card.
     if (s.backTo !== undefined && data.all.find((p) => p.id === s!.cards[s!.backTo!]?.id)?.status !== "active") s = returnToCurrent(s, Date.now());
-    await update(fill(s, data.all, data.settings, data.logs));
+    await update(fill(s, data.all, data.settings, data.logs, data.time));
   }
 
   useEffect(() => {
@@ -133,16 +137,18 @@ export function Today({ go }: { go: Go }) {
       if (result === "prayed") {
         if (earlierResult === "prayed") await addLogSeconds(current.id, cardSeconds(session, now));
         else await markPrayed(current.id, now, cardSeconds(session, now));
-      }
+      } else await addTime(cardSeconds(session, now), now);
       const data = await reloadPoints();
       const next = result === "prayed" ? record(session, backTo, "prayed") : session;
-      await update(fill(returnToCurrent(next, now), data.all, data.settings, data.logs));
+      await update(fill(returnToCurrent(next, now), data.all, data.settings, data.logs, data.time));
       return;
     }
-    // Only Prayed cards keep their time. The next card starts at 0 (the timer keeps running if it was).
+    // Prayed saves the time with the prayer. Later saves it as other prayer time. The next card starts at 0
+    // (the timer keeps running if it was).
     if (result === "prayed") await markPrayed(current.id, now, cardSeconds(session, now));
+    else await addTime(cardSeconds(session, now), now);
     const data = await reloadPoints();
-    await update(fill(resetCardTime(record(session, index, result), now), data.all, data.settings, data.logs));
+    await update(fill(resetCardTime(record(session, index, result), now), data.all, data.settings, data.logs, data.time));
   }
   const prayed = () => once(() => finish("prayed"));
   const later = () => once(() => finish("later"));
@@ -150,20 +156,28 @@ export function Today({ go }: { go: Go }) {
   // Previous card: show the card before the one on screen (tap again to go further back).
   async function previous() {
     if (!session || prevIndex < 0) return;
+    const now = Date.now();
     window.scrollTo(0, 0);
-    await update(goBack(session, prevIndex, Date.now()));
+    // Going further back from an earlier card: save that card's time. (The current card's time is kept for later.)
+    if (revisiting) {
+      await addTime(cardSeconds(session, now), now);
+      await reloadPoints();
+    }
+    await update(goBack(session, prevIndex, now));
   }
   async function backToCurrent() {
     if (!session) return;
+    const now = Date.now();
+    await addTime(cardSeconds(session, now), now); // time on the earlier card
     const data = await reloadPoints();
-    await update(fill(returnToCurrent(session, Date.now()), data.all, data.settings, data.logs));
+    await update(fill(returnToCurrent(session, now), data.all, data.settings, data.logs, data.time));
   }
 
   // After the target: one more card at a time, until you stop. It never runs out (it starts new rounds).
   async function keepPraying() {
     if (!session) return;
     const data = await reloadPoints();
-    await update(fill({ ...session, keepGoing: true }, data.all, data.settings, data.logs));
+    await update(fill({ ...session, keepGoing: true }, data.all, data.settings, data.logs, data.time));
   }
 
   async function toggleTimer() {
@@ -174,11 +188,14 @@ export function Today({ go }: { go: Go }) {
     await update(running ? pauseTimer(session, now) : startTimer(session, now));
   }
 
-  // Leave "keep praying" mode. The card on screen has not been prayed, so drop it.
+  // Leave "keep praying" mode. The card on screen has not been prayed, so drop it (its time is saved).
   async function stop() {
     if (!session) return;
+    const now = Date.now();
+    if (index >= 0) await addTime(cardSeconds(session, now), now);
+    await reloadPoints();
     const cards = index >= 0 ? session.cards.filter((_, j) => j !== index) : session.cards;
-    await update({ ...pauseTimer(session, Date.now()), keepGoing: false, cards, cardMs: 0 });
+    await update({ ...pauseTimer(session, now), keepGoing: false, cards, cardMs: 0 });
   }
 
   // Save a change to the point on screen (used by the Urgent control).
@@ -219,7 +236,7 @@ export function Today({ go }: { go: Go }) {
   if (!session) return <p class="muted">Loading…</p>;
 
   const prayedToday = session.cards.filter((c) => c.result === "prayed").length;
-  const minutes = minutesToday(logs, Date.now()) + (current ? elapsedSeconds() / 60 : 0);
+  const minutes = minutesToday(logs, Date.now(), time) + (current ? elapsedSeconds() / 60 : 0);
   const shownMin = Math.floor(minutes);
   const progress = (
     <div class="progress" aria-label={`${shownMin} of ${settings.targetMinutes} minutes today`}>
@@ -264,7 +281,7 @@ export function Today({ go }: { go: Go }) {
   );
 
   if (!current) {
-    const reached = targetReached(minutesToday(logs, Date.now()), settings);
+    const reached = targetReached(minutesToday(logs, Date.now(), time), settings);
     const noPoints = points.size === 0;
     return (
       <section>

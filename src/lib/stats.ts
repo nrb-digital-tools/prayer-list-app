@@ -1,4 +1,4 @@
-import type { PrayerLog } from "./types";
+import type { PrayerLog, TimeEntry } from "./types";
 
 export type Range = "day" | "week" | "month";
 
@@ -29,7 +29,7 @@ function step(range: Range, d: Date, n: number): Date {
 }
 
 // The last `count` days / weeks / months, oldest first, with the minutes and prayers in each.
-export function buckets(logs: PrayerLog[], range: Range, now: number, count = RANGE_COUNT[range]): Bucket[] {
+export function buckets(logs: PrayerLog[], range: Range, now: number, count = RANGE_COUNT[range], time: TimeEntry[] = []): Bucket[] {
   const current = startOf(range, now);
   const starts = Array.from({ length: count }, (_, i) => step(range, current, i - (count - 1)));
   const out: Bucket[] = starts.map((d) => ({
@@ -50,19 +50,22 @@ export function buckets(logs: PrayerLog[], range: Range, now: number, count = RA
     prayers: 0,
   }));
   const end = step(range, current, 1).getTime();
-  for (const l of logs) {
-    if (l.prayedAt < out[0].start || l.prayedAt >= end) continue;
+  const add = (when: number, seconds: number, prayer: boolean) => {
+    if (when < out[0].start || when >= end) return;
     let i = out.length - 1;
-    while (i > 0 && out[i].start > l.prayedAt) i--;
-    out[i].minutes += (l.seconds ?? 0) / 60;
-    out[i].prayers += 1;
-  }
+    while (i > 0 && out[i].start > when) i--;
+    out[i].minutes += seconds / 60;
+    if (prayer) out[i].prayers += 1;
+  };
+  for (const l of logs) add(l.prayedAt, l.seconds ?? 0, true);
+  // Other timer time and fixes: minutes only, not prayers.
+  for (const t of time) add(t.at, t.seconds, false);
   return out;
 }
 
-// Minutes prayed today (time on cards marked Prayed, as on the Stats tab).
-export function minutesToday(logs: PrayerLog[], now: number): number {
-  return buckets(logs, "day", now, 1)[0].minutes;
+// Minutes prayed today (all timer time, as on the Stats page).
+export function minutesToday(logs: PrayerLog[], now: number, time: TimeEntry[] = []): number {
+  return buckets(logs, "day", now, 1, time)[0].minutes;
 }
 
 // A whole-number index for the local calendar day (safe across daylight saving changes).

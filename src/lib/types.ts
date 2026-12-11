@@ -49,6 +49,15 @@ export interface PrayerLog {
   updatedAt: number;
 }
 
+// Timer time that is not on a Prayed card (Later, previous cards, Stop for now), and fixes made in Stats.
+// Prayed cards keep their time on PrayerLog.seconds. Minutes = both together.
+export interface TimeEntry {
+  id: string;
+  at: number; // the day it counts for
+  seconds: number; // negative for a fix that takes time off
+  updatedAt: number;
+}
+
 export interface Settings {
   targetMinutes: number; // daily prayer time target. Today ends its list when this is reached.
   neglectSlots: number; // wild cards: due points prayed longest ago, right after the daily points

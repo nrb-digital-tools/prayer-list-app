@@ -1,8 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { BarChart } from "../components/BarChart";
-import { listLogs } from "../lib/db";
+import { listLogs, listTime } from "../lib/db";
 import { buckets, formatMinutes, RANGE_COUNT, streaks, totalMinutes, type Range } from "../lib/stats";
-import type { PrayerLog } from "../lib/types";
+import type { PrayerLog, TimeEntry } from "../lib/types";
 
 const UNIT: Record<Range, string> = { day: "day", week: "week", month: "month" };
 const TITLE: Record<Range, string> = {
@@ -13,22 +13,27 @@ const TITLE: Record<Range, string> = {
 
 export function Stats({ back }: { back: () => void }) {
   const [logs, setLogs] = useState<PrayerLog[]>();
+  const [time, setTime] = useState<TimeEntry[]>([]);
   const [range, setRange] = useState<Range>("day");
   const [table, setTable] = useState(false);
 
   useEffect(() => {
-    listLogs().then(setLogs);
+    // Load both before the first draw, so the minutes never show without the time entries.
+    Promise.all([listLogs(), listTime()]).then(([l, t]) => {
+      setTime(t);
+      setLogs(l);
+    });
   }, []);
 
   if (!logs) return <p class="muted">Loading…</p>;
 
   const now = Date.now();
   const s = streaks(logs, now);
-  const data = buckets(logs, range, now);
+  const data = buckets(logs, range, now, undefined, time);
   const total = totalMinutes(data);
-  const thisWeek = buckets(logs, "week", now, 1)[0];
-  const today = buckets(logs, "day", now, 1)[0];
-  const recorded = logs.some((l) => l.seconds);
+  const thisWeek = buckets(logs, "week", now, 1, time)[0];
+  const today = buckets(logs, "day", now, 1, time)[0];
+  const recorded = logs.some((l) => l.seconds) || time.length > 0;
 
   return (
     <section class="stack">
@@ -84,7 +89,7 @@ export function Stats({ back }: { back: () => void }) {
             </tbody>
           </table>
         )}
-        <p class="small muted">Minutes come from the Start / Pause timer on the Pray screen, up to 30 minutes per card. Only cards you mark Prayed count.</p>
+        <p class="small muted">Minutes come from the Start / Pause timer on the Pray screen, up to 30 minutes per card. All timer time counts, also on cards you tap Later. Prayers count only cards you mark Prayed.</p>
       </div>
 
       <p class="small muted">All time: {s.daysPrayed} {s.daysPrayed === 1 ? "day" : "days"} with prayer · {logs.length} {logs.length === 1 ? "prayer" : "prayers"} logged.</p>

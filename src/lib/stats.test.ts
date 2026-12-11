@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buckets, formatMinutes, niceScale, streaks } from "./stats";
-import type { PrayerLog } from "./types";
+import { buckets, formatMinutes, minutesToday, niceScale, streaks } from "./stats";
+import type { PrayerLog, TimeEntry } from "./types";
 
 // Local-time helpers, so the tests give the same result in any time zone.
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
@@ -90,5 +90,22 @@ describe("helpers", () => {
     expect(formatMinutes(25)).toBe("25 min");
     expect(formatMinutes(90)).toBe("1 h 30 min");
     expect(formatMinutes(120)).toBe("2 h");
+  });
+});
+
+describe("time not on a Prayed card (time entries)", () => {
+  const t = (at: number, seconds: number): TimeEntry => ({ id: `t${++n}`, at, seconds, updatedAt: at });
+  it("adds minutes but not prayers", () => {
+    const logs = [log(at(2026, 11, 22, 8), 600)];
+    const time = [t(at(2026, 11, 22, 9), 300), t(at(2026, 11, 21, 9), 120)];
+    const [yesterday, today] = buckets(logs, "day", NOW, 2, time);
+    expect(today.minutes).toBe(15);
+    expect(today.prayers).toBe(1);
+    expect(yesterday.minutes).toBe(2);
+    expect(yesterday.prayers).toBe(0);
+  });
+  it("counts toward today's minutes, and an edit can take minutes off", () => {
+    const logs = [log(at(2026, 11, 22, 8), 3600)];
+    expect(minutesToday(logs, NOW, [t(at(2026, 11, 22, 0), -1200)])).toBe(40);
   });
 });

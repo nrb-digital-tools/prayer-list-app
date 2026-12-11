@@ -1,6 +1,6 @@
 import { getDB, getSettings, saveSettings } from "./db";
 import { applyTheme } from "./theme";
-import type { Category, Point, PointUpdate, PrayerLog, Settings } from "./types";
+import type { Category, Point, PointUpdate, PrayerLog, Settings, TimeEntry } from "./types";
 
 export interface BackupFile {
   app: "prayer-app";
@@ -10,6 +10,7 @@ export interface BackupFile {
   updates: PointUpdate[];
   categories: Category[];
   logs: PrayerLog[];
+  time?: TimeEntry[]; // missing in backups made before time entries existed
   settings: Settings;
 }
 
@@ -23,6 +24,7 @@ export async function exportBackup(): Promise<BackupFile> {
     updates: await db.getAll("updates"),
     categories: await db.getAll("categories"),
     logs: await db.getAll("logs"),
+    time: await db.getAll("time"),
     settings: await getSettings(),
   };
 }
@@ -42,8 +44,8 @@ export function validateBackup(data: unknown): BackupFile {
 export async function importBackup(data: unknown): Promise<void> {
   const b = validateBackup(data);
   const db = await getDB();
-  const tx = db.transaction(["points", "updates", "categories", "logs", "meta"], "readwrite");
-  for (const name of ["points", "updates", "categories", "logs"] as const) {
+  const tx = db.transaction(["points", "updates", "categories", "logs", "time", "meta"], "readwrite");
+  for (const name of ["points", "updates", "categories", "logs", "time"] as const) {
     await tx.objectStore(name).clear();
   }
   await tx.objectStore("meta").delete("session");
@@ -51,6 +53,7 @@ export async function importBackup(data: unknown): Promise<void> {
   for (const u of b.updates) await tx.objectStore("updates").put(u);
   for (const c of b.categories) await tx.objectStore("categories").put(c);
   for (const l of b.logs) await tx.objectStore("logs").put(l);
+  for (const t of b.time ?? []) await tx.objectStore("time").put(t);
   await tx.done;
   if (b.settings) {
     await saveSettings(b.settings);

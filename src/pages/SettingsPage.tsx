@@ -96,7 +96,7 @@ export function SettingsPage({ go }: { go: Go }) {
         <label>
           Prayer time target (minutes per day)
           <input type="number" min={1} value={s.targetMinutes} onChange={(e) => change({ ...s, targetMinutes: Math.round(num((e.target as HTMLInputElement).value, 1, s.targetMinutes)) })} />
-          <span class="small muted">The Pray screen brings cards until you reach this. Only time on cards you mark Prayed counts. Then you can keep praying.</span>
+          <span class="small muted">The Pray screen brings cards until you reach this. All Start / Pause time counts. Then you can keep praying.</span>
         </label>
         <label>
           Wild cards (due points prayed longest ago, shown right after the daily and urgent points)

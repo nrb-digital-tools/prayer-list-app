@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   addCategory,
   addLogSeconds,
+  addTime,
+  listTime,
   addUpdate,
   createPoint,
   deletePoint,
@@ -89,6 +91,17 @@ describe("db", () => {
     expect((await listPoints()).length).toBe(before.points.length);
   });
 
+  it("backs up time entries, and restores an older backup that has none", async () => {
+    await addTime(120);
+    const withTime = JSON.parse(JSON.stringify(await exportBackup()));
+    expect(withTime.time.length).toBeGreaterThan(0);
+    await importBackup(withTime);
+    expect((await listTime()).length).toBe(withTime.time.length);
+    const { time: _t, ...older } = withTime; // a backup made before time entries existed
+    await importBackup(older);
+    expect(await listTime()).toEqual([]);
+  });
+
   it("rejects a file that is not a backup", () => {
     expect(() => validateBackup({ hello: "world" })).toThrow();
   });
@@ -160,5 +173,17 @@ describe("rename a category", () => {
     const after = (await listCategories()).find((x) => x.id === c.id)!;
     expect(after.name).toBe("Missionaries");
     expect((await getPoint(p.id))!.categoryId).toBe(c.id);
+  });
+});
+
+describe("time not on a Prayed card", () => {
+  it("saves time entries, and skips zero time", async () => {
+    const before = (await listTime()).length;
+    await addTime(0);
+    await addTime(-5);
+    await addTime(75, 1234);
+    const all = await listTime();
+    expect(all.length).toBe(before + 1);
+    expect(all.find((t) => t.at === 1234)?.seconds).toBe(75);
   });
 });

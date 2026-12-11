@@ -6,6 +6,7 @@ import {
   type PointUpdate,
   type PrayerLog,
   type Settings,
+  type TimeEntry,
 } from "./types";
 import { currentItem } from "./items";
 
@@ -15,21 +16,26 @@ interface PrayerDB extends DBSchema {
   categories: { key: string; value: Category };
   logs: { key: string; value: PrayerLog; indexes: { "by-point": string } };
   meta: { key: string; value: unknown };
+  time: { key: string; value: TimeEntry };
 }
 
 let dbPromise: Promise<IDBPDatabase<PrayerDB>> | undefined;
 
 export function getDB() {
-  dbPromise ??= openDB<PrayerDB>("prayer-app", 1, {
-    upgrade(db) {
-      const points = db.createObjectStore("points", { keyPath: "id" });
-      points.createIndex("by-status", "status");
-      const updates = db.createObjectStore("updates", { keyPath: "id" });
-      updates.createIndex("by-point", "pointId");
-      db.createObjectStore("categories", { keyPath: "id" });
-      const logs = db.createObjectStore("logs", { keyPath: "id" });
-      logs.createIndex("by-point", "pointId");
-      db.createObjectStore("meta");
+  // Version 2 adds the "time" store. The upgrade only adds what is missing, so old data stays.
+  dbPromise ??= openDB<PrayerDB>("prayer-app", 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        const points = db.createObjectStore("points", { keyPath: "id" });
+        points.createIndex("by-status", "status");
+        const updates = db.createObjectStore("updates", { keyPath: "id" });
+        updates.createIndex("by-point", "pointId");
+        db.createObjectStore("categories", { keyPath: "id" });
+        const logs = db.createObjectStore("logs", { keyPath: "id" });
+        logs.createIndex("by-point", "pointId");
+        db.createObjectStore("meta");
+      }
+      if (oldVersion < 2) db.createObjectStore("time", { keyPath: "id" });
     },
   });
   return dbPromise;
@@ -104,6 +110,16 @@ export async function addLogSeconds(pointId: string, seconds: number): Promise<v
 
 export async function listLogs(): Promise<PrayerLog[]> {
   return (await getDB()).getAll("logs");
+}
+
+// ---- Time not on a Prayed card (see TimeEntry) ----
+export async function addTime(seconds: number, at = Date.now()): Promise<void> {
+  if (seconds <= 0) return;
+  await (await getDB()).put("time", { id: newId(), at, seconds, updatedAt: Date.now() });
+}
+
+export async function listTime(): Promise<TimeEntry[]> {
+  return (await getDB()).getAll("time");
 }
 
 export async function markAnswered(id: string): Promise<void> {
