@@ -40,18 +40,36 @@ export const fromDateValue = (v: string) => {
   return new Date(y, m - 1, d, 12).getTime();
 };
 
-// Follow-up steps typed in Settings ("1, 3, 6, 12"): whole months from 1 to 600, sorted, no repeats.
-// Undefined if nothing valid was typed (then the old steps stay).
-export function parseMonths(text: string): number[] | undefined {
-  const list = text.split(/[\s,;]+/).filter(Boolean).map(Number);
-  if (!list.length || list.some((n) => !Number.isInteger(n) || n < 1 || n > 600)) return undefined;
-  return [...new Set(list)].sort((a, b) => a - b);
+// Follow-up steps: "1w" = 1 week, "3m" = 3 months. Years are kept as months ("1y" -> "12m").
+// Read the text typed in Settings ("1w, 2w, 1m, 3m, 6m, 1y"; also "2 weeks", "1 year"; a number with no unit = months).
+// Returns the steps shortest first, with no repeats, or undefined if any part is not valid (then the old steps stay).
+export function parseSteps(text: string): string[] | undefined {
+  const out: string[] = [];
+  const rest = text.replace(/(\d+)\s*([a-z]*)/gi, (_, num: string, unit: string) => {
+    const n = Number(num);
+    const u = unit.toLowerCase();
+    if (["w", "week", "weeks"].includes(u) && n >= 1 && n <= 520) out.push(`${n}w`);
+    else if (["", "m", "month", "months"].includes(u) && n >= 1 && n <= 600) out.push(`${n}m`);
+    else if (["y", "year", "years"].includes(u) && n >= 1 && n <= 50) out.push(`${n * 12}m`);
+    else out.push("bad");
+    return " ";
+  });
+  if (!out.length || out.includes("bad") || /[^\s,;]/.test(rest)) return undefined;
+  const days = (step: string) => parseInt(step) * (step.endsWith("w") ? 7 : 30.44);
+  return [...new Set(out)].sort((a, b) => days(a) - days(b));
 }
 
-// A follow-up step: "1 month", "3 months", "1 year", "2 years", "18 months".
-export function followUpLabel(months: number): string {
-  if (months % 12 === 0) return months === 12 ? "1 year" : `${months / 12} years`;
-  return months === 1 ? "1 month" : `${months} months`;
+// The steps as text for the Settings field: "1w, 2w, 1m, 1y".
+export function stepsText(steps: string[]): string {
+  return steps.map((st) => (st.endsWith("m") && parseInt(st) % 12 === 0 ? `${parseInt(st) / 12}y` : st)).join(", ");
+}
+
+// A follow-up step in words: "1 week", "2 weeks", "3 months", "1 year", "18 months", "2 years".
+export function followUpLabel(step: string): string {
+  const n = parseInt(step);
+  if (step.endsWith("w")) return n === 1 ? "1 week" : `${n} weeks`;
+  if (n % 12 === 0) return n === 12 ? "1 year" : `${n / 12} years`;
+  return n === 1 ? "1 month" : `${n} months`;
 }
 
 export function lastPrayedLabel(lastPrayedAt: number | undefined): string {

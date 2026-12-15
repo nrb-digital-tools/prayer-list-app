@@ -46,11 +46,11 @@ You can change the target, wild cards, and hard limit in Settings.
   A new update makes the point due at once, as if a full goal gap has passed. Editing an update does not.
 - **Previous card.** Tap "← Previous card" to show an earlier card from today again. Tap it again to go further back.
   Prayed on a card you already prayed adds the new time to that prayer; it does not count twice. "Back to current card" returns.
-- **Follow-up schedule.** An answered prayer comes up for praise 1, 3, 6, and 12 months after the answer.
+- **Follow-up schedule.** An answered prayer comes up for praise 1 and 2 weeks, then 1, 3, 6, and 12 months after the answer.
   An answered update does the same: its point comes up, and the card shows the answered update.
   For a seed sown or a gift, choose "Follow-up schedule" in "How often?" and pick a start date. Such a point comes up only on the schedule.
   The card shows a chip, for example "Praise · 3 months since answered". Prayed ends that step. A missed step does not pile up.
-  After the last step, the schedule stops. Change the steps in Settings (whole months, for example "1, 3, 6, 12").
+  After the last step, the schedule stops. Change the steps in Settings (w = weeks, m = months, y = years, for example "1w, 2w, 1m, 3m, 6m, 1y").
 - **Urgent.** Tap "Urgent" on a card or on the point page. Choose how long: 7 days (default), 3 days, 2 weeks, 1 month,
   another number of days, or "Until I remove it". An urgent point shows every day, right after the daily points, until it ends.
 

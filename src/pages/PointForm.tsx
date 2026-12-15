@@ -18,13 +18,13 @@ export function PointForm({ id, done }: { id?: string; done: (id?: string) => vo
   const [itemsText, setItemsText] = useState("");
   const [daily, setDaily] = useState(false);
   const [from, setFrom] = useState(dateValue(Date.now())); // follow-up start date
-  const [steps, setSteps] = useState(DEFAULT_SETTINGS.followUpMonths);
+  const [steps, setSteps] = useState(DEFAULT_SETTINGS.followUpSteps);
   const [cats, setCats] = useState<Category[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
     listCategories().then(setCats);
-    getSettings().then((s) => setSteps(s.followUpMonths));
+    getSettings().then((s) => setSteps(s.followUpSteps));
     if (!id) return;
     getPoint(id).then((p) => {
       if (!p) return;

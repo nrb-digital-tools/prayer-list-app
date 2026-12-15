@@ -89,16 +89,26 @@ export function addMonths(ms: number, n: number): number {
   return d.getTime();
 }
 
-// Step dates: the start of the day, each number of months after `from`.
-function stepDates(from: number, s: Settings): { months: number; at: number }[] {
-  const months = [...(s.followUpMonths ?? DEFAULT_SETTINGS.followUpMonths)].sort((a, b) => a - b);
-  return months.map((m) => ({ months: m, at: new Date(addMonths(from, m)).setHours(0, 0, 0, 0) }));
+// The date of one step ("2w" or "3m", see parseSteps): weeks by days, months by the calendar.
+export function addStep(ms: number, step: string): number {
+  const n = parseInt(step);
+  if (!step.endsWith("w")) return addMonths(ms, n);
+  const d = new Date(ms);
+  d.setDate(d.getDate() + 7 * n);
+  return d.getTime();
+}
+
+// Step dates: the start of the day of each step after `from`, soonest first.
+function stepDates(from: number, s: Settings): { step: string; at: number }[] {
+  return (s.followUpSteps ?? DEFAULT_SETTINGS.followUpSteps)
+    .map((step) => ({ step, at: new Date(addStep(from, step)).setHours(0, 0, 0, 0) }))
+    .sort((a, b) => a.at - b.at);
 }
 
 // The newest step that has come and was not prayed yet (missed steps do not pile up).
-function dueStep(from: number, doneAt: number | undefined, s: Settings, now: number): number | undefined {
+function dueStep(from: number, doneAt: number | undefined, s: Settings, now: number): string | undefined {
   const after = Math.max(from, doneAt ?? 0);
-  return stepDates(from, s).filter((d) => d.at <= now && d.at > after).pop()?.months;
+  return stepDates(from, s).filter((d) => d.at <= now && d.at > after).pop()?.step;
 }
 
 // The next step date that is not done yet (it can be today or earlier, if it is due). Undefined after the last step.
@@ -114,7 +124,7 @@ export function followUpStart(p: Point): number | undefined {
 }
 
 export interface FollowUp {
-  months: number; // which step
+  step: string; // which step, for example "2w" or "3m"
   kind: "answered" | "schedule" | "update";
   update?: PointUpdate; // for kind "update": the answered update
 }
@@ -125,11 +135,11 @@ export function followUpsDue(p: Point, answered: PointUpdate[], s: Settings, now
   const out: FollowUp[] = [];
   const from = followUpStart(p);
   const m = from !== undefined ? dueStep(from, p.followUpDoneAt, s, now) : undefined;
-  if (m !== undefined) out.push({ months: m, kind: p.status === "answered" ? "answered" : "schedule" });
+  if (m !== undefined) out.push({ step: m, kind: p.status === "answered" ? "answered" : "schedule" });
   for (const u of answered) {
     if (u.pointId !== p.id || !u.answeredAt) continue;
     const um = dueStep(u.answeredAt, u.followUpDoneAt, s, now);
-    if (um !== undefined) out.push({ months: um, kind: "update", update: u });
+    if (um !== undefined) out.push({ step: um, kind: "update", update: u });
   }
   return out;
 }

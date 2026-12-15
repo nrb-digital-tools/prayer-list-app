@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addMonths, dayStart, followUpsDue, isDue, lastPrayed, nextCard, nextDue, nextFollowUp, rawRatio, score, type Round } from "./scoring";
 import { addMissingDailies, addNext, AWAY_ASK_MS, cardSeconds, currentIndex, goBack, markBack, markHidden, resolveAway, MAX_CARD_SECONDS, newDay, pauseTimer, previousIndex, record, resetCardTime, returnToCurrent, roundOf, startTimer, targetReached } from "./session";
 import { minutesToday } from "./stats";
-import { followUpLabel, parseMonths } from "./format";
+import { followUpLabel, parseSteps, stepsText } from "./format";
 import { DEFAULT_SETTINGS, type Point, type PointUpdate, type Settings } from "./types";
 import type { SessionSnapshot } from "./db";
 
@@ -374,93 +374,108 @@ describe("follow-up schedule (praise after an answer, seeds sown, gifts)", () =>
   const d = (y: number, m: number, day: number, h = 12) => new Date(y, m - 1, day, h).getTime();
   const ANS = d(2026, 1, 31, 15); // answered on Jan 31, 3 pm
   const answered = (over: Partial<Point> = {}) => pt({ id: "ans", status: "answered", answeredAt: ANS, lastPrayedAt: ANS, ...over });
-  const months = (list: ReturnType<typeof followUpsDue>) => list.map((f) => f.months);
+  const steps = (list: ReturnType<typeof followUpsDue>) => list.map((f) => f.step);
+  // Month steps only, for the calendar tests. The default (with weeks) has its own test below.
+  const M: Settings = { ...S, followUpSteps: ["1m", "3m", "6m", "12m"] };
 
   it("adds months by the calendar (Jan 31 + 1 month = Feb 28)", () => {
     expect(new Date(addMonths(ANS, 1)).getDate()).toBe(28);
     expect(new Date(addMonths(ANS, 1)).getMonth()).toBe(1);
     expect(new Date(addMonths(ANS, 12)).getFullYear()).toBe(2027);
   });
-  it("an answered point is due for praise from the start of the day 1, 3, 6, and 12 months later", () => {
-    expect(followUpsDue(answered(), [], S, d(2026, 2, 27))).toEqual([]);
-    expect(months(followUpsDue(answered(), [], S, d(2026, 2, 28, 0) + 1000))).toEqual([1]);
-    expect(followUpsDue(answered(), [], S, d(2026, 2, 28))[0].kind).toBe("answered");
-    expect(months(followUpsDue(answered(), [], S, d(2026, 5, 1)))).toEqual([3]); // the 1-month step was missed: only the newest counts
+  it("an answered point is due for praise from the start of the day of each step (months)", () => {
+    expect(followUpsDue(answered(), [], M, d(2026, 2, 27))).toEqual([]);
+    expect(steps(followUpsDue(answered(), [], M, d(2026, 2, 28, 0) + 1000))).toEqual(["1m"]);
+    expect(followUpsDue(answered(), [], M, d(2026, 2, 28))[0].kind).toBe("answered");
+    expect(steps(followUpsDue(answered(), [], M, d(2026, 5, 1)))).toEqual(["3m"]); // the 1-month step was missed: only the newest counts
+  });
+  it("the default steps are 1 and 2 weeks, then 1, 3, 6, and 12 months", () => {
+    expect(DEFAULT_SETTINGS.followUpSteps).toEqual(["1w", "2w", "1m", "3m", "6m", "12m"]);
+    expect(followUpsDue(answered(), [], S, d(2026, 2, 6))).toEqual([]);
+    expect(steps(followUpsDue(answered(), [], S, d(2026, 2, 7, 0) + 1000))).toEqual(["1w"]); // Jan 31 + 7 days
+    const after1w = answered({ followUpDoneAt: d(2026, 2, 8) });
+    expect(followUpsDue(after1w, [], S, d(2026, 2, 13))).toEqual([]);
+    expect(steps(followUpsDue(after1w, [], S, d(2026, 2, 14)))).toEqual(["2w"]);
+    expect(steps(followUpsDue(answered({ followUpDoneAt: d(2026, 2, 14) }), [], S, d(2026, 2, 28)))).toEqual(["1m"]);
+    expect(steps(followUpsDue(answered(), [], S, d(2026, 2, 20)))).toEqual(["2w"]); // the 1-week step was missed
   });
   it("praying it ends that step; the next step comes later; after the last step it stops", () => {
     const p = answered({ followUpDoneAt: d(2026, 3, 1) });
-    expect(followUpsDue(p, [], S, d(2026, 4, 29))).toEqual([]);
-    expect(months(followUpsDue(p, [], S, d(2026, 4, 30)))).toEqual([3]); // Jan 31 + 3 months = Apr 30
+    expect(followUpsDue(p, [], M, d(2026, 4, 29))).toEqual([]);
+    expect(steps(followUpsDue(p, [], M, d(2026, 4, 30)))).toEqual(["3m"]); // Jan 31 + 3 months = Apr 30
     const done = answered({ followUpDoneAt: d(2027, 2, 1) });
-    expect(followUpsDue(done, [], S, d(2030, 1, 1))).toEqual([]);
+    expect(followUpsDue(done, [], M, d(2030, 1, 1))).toEqual([]);
   });
   it("uses the steps from Settings", () => {
-    const s2 = { ...S, followUpMonths: [2, 24] };
+    const s2 = { ...M, followUpSteps: ["2m", "24m"] };
     expect(followUpsDue(answered(), [], s2, d(2026, 3, 15))).toEqual([]);
-    expect(months(followUpsDue(answered(), [], s2, d(2026, 4, 1)))).toEqual([2]);
-    expect(months(followUpsDue(answered({ followUpDoneAt: d(2026, 4, 1) }), [], s2, d(2028, 2, 1)))).toEqual([24]);
+    expect(steps(followUpsDue(answered(), [], s2, d(2026, 4, 1)))).toEqual(["2m"]);
+    expect(steps(followUpsDue(answered({ followUpDoneAt: d(2026, 4, 1) }), [], s2, d(2028, 2, 1)))).toEqual(["24m"]);
   });
   it("a seed or gift point follows the schedule from its start date; archived points never come up", () => {
     const seed = pt({ id: "seed", followUpFrom: ANS });
-    expect(followUpsDue(seed, [], S, d(2026, 3, 1))[0]).toEqual({ months: 1, kind: "schedule" });
-    expect(followUpsDue({ ...seed, status: "archived" }, [], S, d(2026, 3, 1))).toEqual([]);
+    expect(followUpsDue(seed, [], M, d(2026, 3, 1))[0]).toEqual({ step: "1m", kind: "schedule" });
+    expect(followUpsDue({ ...seed, status: "archived" }, [], M, d(2026, 3, 1))).toEqual([]);
   });
   it("an answered update has its own schedule", () => {
     const p = pt({ id: "host" });
     const u: PointUpdate = { id: "u1", pointId: "host", text: "Visa came", createdAt: 0, updatedAt: 0, answeredAt: ANS };
     const other: PointUpdate = { ...u, id: "u2", pointId: "elsewhere" };
-    const due = followUpsDue(p, [u, other], S, d(2026, 3, 1));
-    expect(due).toEqual([{ months: 1, kind: "update", update: u }]);
-    expect(followUpsDue(p, [{ ...u, followUpDoneAt: d(2026, 3, 1) }], S, d(2026, 3, 2))).toEqual([]);
+    const due = followUpsDue(p, [u, other], M, d(2026, 3, 1));
+    expect(due).toEqual([{ step: "1m", kind: "update", update: u }]);
+    expect(followUpsDue(p, [{ ...u, followUpDoneAt: d(2026, 3, 1) }], M, d(2026, 3, 2))).toEqual([]);
   });
   it("next follow-up date, for the labels", () => {
-    expect(nextFollowUp(ANS, undefined, S)).toBe(new Date(2026, 1, 28).getTime());
-    expect(nextFollowUp(ANS, d(2026, 3, 1), S)).toBe(new Date(2026, 3, 30).getTime());
-    expect(nextFollowUp(ANS, d(2027, 2, 1), S)).toBeUndefined();
+    expect(nextFollowUp(ANS, undefined, M)).toBe(new Date(2026, 1, 28).getTime());
+    expect(nextFollowUp(ANS, d(2026, 3, 1), M)).toBe(new Date(2026, 3, 30).getTime());
+    expect(nextFollowUp(ANS, d(2027, 2, 1), M)).toBeUndefined();
+    expect(nextFollowUp(ANS, undefined, S)).toBe(new Date(2026, 1, 7).getTime()); // default: 1 week first
   });
 
   describe("on the Pray screen (nextCard)", () => {
     const now = d(2026, 3, 1);
     it("a due follow-up is a normal due card; a seed point that is not due never shows", () => {
       const seedLater = pt({ id: "seedLater", followUpFrom: d(2026, 2, 20) });
-      expect(nextCard([answered(), seedLater], S, now, R0)).toBe("ans");
-      expect(nextCard([answered(), seedLater], S, now, { shown: ["ans"], later: [] })).toBe("newRound");
-      expect(nextCard([seedLater], S, now, R0)).toBeUndefined();
-      expect(nextCard([answered({ followUpDoneAt: d(2026, 2, 28) })], S, now, R0)).toBeUndefined();
+      expect(nextCard([answered(), seedLater], M, now, R0)).toBe("ans");
+      expect(nextCard([answered(), seedLater], M, now, { shown: ["ans"], later: [] })).toBe("newRound");
+      expect(nextCard([seedLater], M, now, R0)).toBeUndefined();
+      expect(nextCard([answered({ followUpDoneAt: d(2026, 2, 28) })], M, now, R0)).toBeUndefined();
     });
     it("comes after overdue points (it counts as just due)", () => {
       const overdue = pt({ id: "late", daysAgo: 20, lastPrayedAt: now - 20 * DAY });
-      expect(nextCard([answered(), overdue], S, now, R0)).toBe("late");
-      expect(nextCard([answered(), overdue], S, now, { shown: ["late"], later: [] })).toBe("ans");
+      expect(nextCard([answered(), overdue], M, now, R0)).toBe("late");
+      expect(nextCard([answered(), overdue], M, now, { shown: ["late"], later: [] })).toBe("ans");
     });
     it("an answered update makes its point due", () => {
       const host = pt({ id: "host", lastPrayedAt: now - DAY });
       const fresh = pt({ id: "other", lastPrayedAt: now - 2 * DAY });
       const u: PointUpdate = { id: "u1", pointId: "host", text: "x", createdAt: 0, updatedAt: 0, answeredAt: ANS };
-      expect(nextCard([host, fresh], S, now, R0)).toBe("other"); // not due: soonest next due date first
-      expect(nextCard([host, fresh], S, now, R0, [u])).toBe("host");
+      expect(nextCard([host, fresh], M, now, R0)).toBe("other"); // not due: soonest next due date first
+      expect(nextCard([host, fresh], M, now, R0, [u])).toBe("host");
     });
     it("daily points are not added again (they come every day anyway)", () => {
       const daily = answered({ status: "active", daily: true, answeredAt: undefined, followUpFrom: ANS });
-      expect(nextCard([daily], S, now, R0)).toBeUndefined();
+      expect(nextCard([daily], M, now, R0)).toBeUndefined();
     });
     it("a seed point is not in the normal rotation or the wild cards", () => {
       const seed = pt({ id: "seed", followUpFrom: d(2026, 2, 20), daysAgo: 100 });
-      expect(dayStart([seed], S, now)).toEqual([]);
+      expect(dayStart([seed], M, now)).toEqual([]);
     });
   });
 });
 
 describe("follow-up text", () => {
-  it("reads the steps typed in Settings", () => {
-    expect(parseMonths("1, 3, 6, 12")).toEqual([1, 3, 6, 12]);
-    expect(parseMonths("12 6,6 1")).toEqual([1, 6, 12]);
-    expect(parseMonths("")).toBeUndefined();
-    expect(parseMonths("1, two")).toBeUndefined();
-    expect(parseMonths("0, 3")).toBeUndefined();
-    expect(parseMonths("1.5")).toBeUndefined();
+  it("reads the steps typed in Settings (w = weeks, m = months, y = years; no unit = months)", () => {
+    expect(parseSteps("1w, 2w, 1m, 3m, 6m, 1y")).toEqual(["1w", "2w", "1m", "3m", "6m", "12m"]);
+    expect(parseSteps("1 year 2 weeks, 3")).toEqual(["2w", "3m", "12m"]);
+    expect(parseSteps("12m 1y 1Y")).toEqual(["12m"]);
+    expect(parseSteps("5w 1m 4w")).toEqual(["4w", "1m", "5w"]);
+    for (const bad of ["", "abc", "0w", "1.5m", "2x", "1w two"]) expect(parseSteps(bad)).toBeUndefined();
+  });
+  it("writes the steps back for the Settings field", () => {
+    expect(stepsText(["1w", "2w", "1m", "12m", "18m", "24m"])).toBe("1w, 2w, 1m, 1y, 18m, 2y");
   });
   it("names the steps", () => {
-    expect([1, 3, 12, 18, 24].map(followUpLabel)).toEqual(["1 month", "3 months", "1 year", "18 months", "2 years"]);
+    expect(["1w", "2w", "1m", "3m", "12m", "18m", "24m"].map(followUpLabel)).toEqual(["1 week", "2 weeks", "1 month", "3 months", "1 year", "18 months", "2 years"]);
   });
 });

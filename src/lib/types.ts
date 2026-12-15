@@ -23,7 +23,7 @@ export interface Point {
   daily?: boolean; // guaranteed daily: shows every day and is not part of the rotation
   items?: string[]; // optional list: each time the point comes up, the next item shows
   itemIndex?: number; // which item shows next (0-based)
-  // Follow-up schedule (Settings.followUpMonths after a start date). An answered point starts at answeredAt.
+  // Follow-up schedule (Settings.followUpSteps after a start date). An answered point starts at answeredAt.
   followUpFrom?: number; // a seed sown or a gift: start date. Such a point comes up only on the schedule, not in the rotation.
   followUpDoneAt?: number; // last Prayed on this point while it had a schedule: steps up to this time are done
 }
@@ -68,7 +68,7 @@ export interface Settings {
   maxGapDays: number; // hard ceiling: older points are forced into the session
   ratioCap: number; // limits how large one point's ratio can grow
   theme: Theme;
-  followUpMonths: number[]; // follow-up steps, in months after the start date (answer, seed, or gift)
+  followUpSteps: string[]; // follow-up steps after the start date (answer, seed, or gift): "1w" = 1 week, "3m" = 3 months
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -77,5 +77,5 @@ export const DEFAULT_SETTINGS: Settings = {
   maxGapDays: 60,
   ratioCap: 10,
   theme: "system",
-  followUpMonths: [1, 3, 6, 12],
+  followUpSteps: ["1w", "2w", "1m", "3m", "6m", "12m"],
 };

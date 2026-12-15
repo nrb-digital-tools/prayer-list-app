@@ -6,7 +6,7 @@ import { ESV_NOTICE } from "../lib/verses";
 import { importBackup, shareBackup } from "../lib/backup";
 import { streaks } from "../lib/stats";
 import { DEFAULT_SETTINGS, type Category, type Settings, type Theme } from "../lib/types";
-import { parseMonths } from "../lib/format";
+import { parseSteps, stepsText } from "../lib/format";
 
 export function SettingsPage({ go }: { go: Go }) {
   const [s, setS] = useState<Settings>(DEFAULT_SETTINGS);
@@ -109,18 +109,17 @@ export function SettingsPage({ go }: { go: Go }) {
           <span class="small muted">Wild cards and the hard limit apply from tomorrow's list.</span>
         </label>
         <label>
-          Follow-up steps (months after an answer, or after the start of a seed or gift)
+          Follow-up steps (after an answer, or after the start of a seed or gift)
           <input
-            inputMode="numeric"
-            value={s.followUpMonths.join(", ")}
+            value={stepsText(s.followUpSteps)}
             onChange={(e) => {
               const input = e.target as HTMLInputElement;
-              const months = parseMonths(input.value);
-              if (months) change({ ...s, followUpMonths: months });
-              else input.value = s.followUpMonths.join(", "); // not valid: show the saved steps again
+              const steps = parseSteps(input.value);
+              if (steps) change({ ...s, followUpSteps: steps });
+              else input.value = stepsText(s.followUpSteps); // not valid: show the saved steps again
             }}
           />
-          <span class="small muted">Whole months, with commas. An answered prayer or update comes up for praise at each step.</span>
+          <span class="small muted">w = weeks, m = months, y = years, with commas. An answered prayer or update comes up for praise at each step.</span>
         </label>
         <button onClick={() => change({ ...DEFAULT_SETTINGS, theme: s.theme })}>Reset to defaults</button>
       </div>

@@ -395,7 +395,7 @@ export function Today({ go }: { go: Go }) {
           {revisiting && <span class="chip earlier">Earlier today · {earlierResult === "prayed" ? "prayed" : "later"}</span>}
           {followUps.map((f) => (
             <span class="chip praise" key={f.update?.id ?? f.kind}>
-              {f.kind === "schedule" ? "Follow-up" : "Praise"} · {followUpLabel(f.months)} {f.kind === "schedule" ? "" : "since answered"}
+              {f.kind === "schedule" ? "Follow-up" : "Praise"} · {followUpLabel(f.step)} {f.kind === "schedule" ? "" : "since answered"}
             </span>
           ))}
         </div>
