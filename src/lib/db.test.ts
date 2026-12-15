@@ -228,3 +228,16 @@ describe("follow-up schedule", () => {
     expect((await getPoint(p.id))?.followUpDoneAt).toBeUndefined();
   });
 });
+
+describe("pray through a list", () => {
+  it("Prayed on a chosen item saves that item and moves the list on from it", async () => {
+    const p = await createPoint({ title: "Tribes", cadenceDays: 7, items: ["A", "B", "C"], itemIndex: 0 });
+    await markPrayed(p.id, 1000, 60, 2);
+    await markPrayed(p.id, 2000, 30, 1);
+    const logs = (await listLogs()).filter((l) => l.pointId === p.id).sort((a, b) => a.prayedAt - b.prayedAt);
+    expect(logs.map((l) => [l.item, l.seconds])).toEqual([["C", 60], ["B", 30]]);
+    expect((await getPoint(p.id))?.itemIndex).toBe(2); // next is the item after B
+    await markPrayed(p.id, 3000, 10, 2);
+    expect((await getPoint(p.id))?.itemIndex).toBe(0); // after the last item, back to the first
+  });
+});

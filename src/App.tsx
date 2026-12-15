@@ -8,13 +8,15 @@ import { PointForm } from "./pages/PointForm";
 import { Answered } from "./pages/Answered";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Stats } from "./pages/Stats";
+import { ListPray } from "./pages/ListPray";
 
 export type Tab = "today" | "points" | "answered" | "settings";
 export type Route =
   | { page: "tab"; tab: Tab }
   | { page: "detail"; id: string; from: Tab }
   | { page: "form"; id?: string; from: Tab }
-  | { page: "stats"; from: Tab };
+  | { page: "stats"; from: Tab }
+  | { page: "list"; id: string; from: Tab }; // Pray through list
 
 export type Go = (r: Route) => void;
 
@@ -44,6 +46,7 @@ export function App() {
   let body;
   if (route.page === "detail") body = <PointDetail id={route.id} back={() => setRoute({ page: "tab", tab: route.from })} go={setRoute} from={route.from} />;
   else if (route.page === "form") body = <PointForm id={route.id} done={(id) => setRoute(id ? { page: "detail", id, from: route.from } : { page: "tab", tab: route.from })} />;
+  else if (route.page === "list") body = <ListPray id={route.id} back={() => setRoute({ page: "detail", id: route.id, from: route.from })} />;
   else if (route.page === "stats") body = <Stats back={() => setRoute({ page: "tab", tab: route.from })} />;
   else if (route.tab === "today") body = <Today go={setRoute} />;
   else if (route.tab === "points") body = <Points go={setRoute} />;

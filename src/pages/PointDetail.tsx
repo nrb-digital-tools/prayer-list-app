@@ -123,6 +123,9 @@ export function PointDetail({ id, back, go, from }: { id: string; back: () => vo
         <div class="card stack">
           <h2>List</h2>
           <p class="small muted">Each time you pray, the next item shows. Tap an item to make it the next one.</p>
+          {point.status === "active" && (
+            <button class="primary" onClick={() => go({ page: "list", id, from })}>Pray through list</button>
+          )}
           <ul class="list">
             {point.items!.map((t, i) => (
               <li key={i}>

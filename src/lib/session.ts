@@ -60,23 +60,26 @@ export function targetReached(minutes: number, s: Settings): boolean {
 // One card counts at most this much, so a timer left running cannot add hours by mistake.
 export const MAX_CARD_SECONDS = 30 * 60;
 
+// The timer fields. The Pray screen keeps them in its session; Pray through list keeps its own.
+export type TimerState = Pick<SessionSnapshot, "cardMs" | "timerSince">;
+
 // Seconds counted for the card on screen (capped).
-export function cardSeconds(snap: SessionSnapshot, now: number): number {
+export function cardSeconds(snap: TimerState, now: number): number {
   const ms = (snap.cardMs ?? 0) + (snap.timerSince !== undefined ? Math.max(0, now - snap.timerSince) : 0);
   return Math.min(Math.round(ms / 1000), MAX_CARD_SECONDS);
 }
 
-export function startTimer(snap: SessionSnapshot, now: number): SessionSnapshot {
+export function startTimer<T extends TimerState>(snap: T, now: number): T {
   return snap.timerSince !== undefined ? snap : { ...snap, timerSince: now };
 }
 
-export function pauseTimer(snap: SessionSnapshot, now: number): SessionSnapshot {
+export function pauseTimer<T extends TimerState>(snap: T, now: number): T {
   if (snap.timerSince === undefined) return snap;
   return { ...snap, timerSince: undefined, cardMs: (snap.cardMs ?? 0) + Math.max(0, now - snap.timerSince) };
 }
 
 // A new card starts at 0. A running timer keeps running for it; a paused one stays paused.
-export function resetCardTime(snap: SessionSnapshot, now: number): SessionSnapshot {
+export function resetCardTime<T extends TimerState>(snap: T, now: number): T {
   return { ...snap, cardMs: 0, timerSince: snap.timerSince !== undefined ? now : undefined };
 }
 

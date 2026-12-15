@@ -88,13 +88,14 @@ export async function deletePoint(id: string): Promise<void> {
 
 // Mark a point as prayed. This resets its score to 0.
 // It also ends the follow-up steps that are due (of the point and of its answered updates): see followUpsDue.
-export async function markPrayed(id: string, at = Date.now(), seconds?: number): Promise<void> {
+// `item`: the list item prayed (Pray through list). Without it, the list's next item is prayed.
+export async function markPrayed(id: string, at = Date.now(), seconds?: number, item?: number): Promise<void> {
   const db = await getDB();
   const tx = db.transaction(["points", "logs", "updates"], "readwrite");
   const p = await tx.objectStore("points").get(id);
   if (p) {
     // A list point moves on to its next item (and wraps to the first after the last).
-    const cur = currentItem(p);
+    const cur = currentItem(item === undefined ? p : { ...p, itemIndex: item });
     const next = cur ? { itemIndex: (cur.index + 1) % cur.total } : {};
     const done = followUpStart(p) !== undefined ? { followUpDoneAt: at } : {};
     await tx.objectStore("points").put({ ...p, ...next, ...done, lastPrayedAt: at, updatedAt: at });

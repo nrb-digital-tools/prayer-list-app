@@ -37,6 +37,10 @@ You can change the target, wild cards, and hard limit in Settings.
 ## Other features
 - **List points.** Give a point a list (one item per line, for example a list of communities).
   Each time you pray for the point, the next item shows. After the last item, it starts again.
+  **Import a list from a file:** in the point form, tap "Import a list from a file" and pick a .txt file (one item per line)
+  or a .csv file (pick the columns to use; they are joined with " · "). Then tap "Add to the list" or "Replace the list", and Save.
+  **Pray through list:** on the point page, tap "Pray through list" to pray for the items one after another, from the next item.
+  Each item you mark Prayed counts as one prayer, and the list moves on. Skip goes to the next item. The timer time counts as usual.
 - **Theme.** Light, Dark, or Match phone (Settings > Appearance).
 - **Guaranteed daily.** Mark a point "Guaranteed daily". It shows first, once every day, outside the rotation.
 - **Keep praying.** When the session is done, tap "Keep praying" to get one more point at a time.
